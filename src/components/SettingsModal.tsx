@@ -27,6 +27,7 @@ interface SettingsModalProps {
   onResetJournal: () => void;
   onSeedSampleTrades?: () => void;
   onOpenAdminPortal?: () => void;
+  isDemoMode?: boolean;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -38,6 +39,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onImportBackup,
   onResetJournal,
   onOpenAdminPortal,
+  isDemoMode,
 }) => {
   const [name, setName] = useState(profile.name || '');
   const [platform, setPlatform] = useState(profile.platform || 'Zerodha (Kite)');
@@ -48,6 +50,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode) return;
     onSaveProfile({
       ...profile,
       name: name.trim(),
@@ -58,6 +61,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isDemoMode) return;
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
@@ -103,6 +107,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="p-6 space-y-6 overflow-y-auto flex-1 text-sm text-slate-800">
+            {isDemoMode && (
+              <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-xl flex items-start space-x-2.5 text-xs text-amber-950 font-semibold">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <span>
+                  Demo Account Profile & Data Locked (View-Only). Editing profile details, restoring backups, or resetting data is disabled.
+                </span>
+              </div>
+            )}
+
             {/* Edit Profile Form */}
             <form onSubmit={handleSave} className="space-y-4 pb-5 border-b border-slate-200">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Trader Profile</h3>
@@ -112,8 +125,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <input
                   type="text"
                   value={name}
+                  disabled={isDemoMode}
+                  readOnly={isDemoMode}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500"
                   required
                 />
               </div>
@@ -123,8 +138,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <input
                   type="text"
                   value={platform}
+                  disabled={isDemoMode}
+                  readOnly={isDemoMode}
                   onChange={(e) => setPlatform(e.target.value)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500"
                   required
                 />
               </div>
@@ -137,9 +154,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <input
                   type="text"
                   value={instituteName}
+                  disabled={isDemoMode}
+                  readOnly={isDemoMode}
                   onChange={(e) => setInstituteName(e.target.value)}
                   placeholder="e.g. WealthOn Trading Academy, Alpha Capital, etc."
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-100 disabled:text-slate-500"
                   required
                 />
                 <p className="text-[11px] text-slate-500 mt-1">
@@ -147,21 +166,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </p>
               </div>
 
-              <div className="flex justify-end pt-1">
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
-                >
-                  Save Profile Changes
-                </button>
-              </div>
+              {!isDemoMode && (
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
+                  >
+                    Save Profile Changes
+                  </button>
+                </div>
+              )}
             </form>
 
             {/* Backup & Restore */}
             <div className="space-y-3 pb-5 border-b border-slate-200">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Backup & Restore</h3>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                {isDemoMode ? 'Export Demo Data' : 'Backup & Restore'}
+              </h3>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className={`grid ${isDemoMode ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
                 <button
                   type="button"
                   onClick={onExportBackup}
@@ -172,34 +195,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span className="text-[10px] text-slate-500">Download JSON file</span>
                 </button>
 
-                <label className="p-3 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl flex flex-col items-center justify-center text-center space-y-1 transition cursor-pointer">
-                  <Upload className="w-5 h-5 text-indigo-600" />
-                  <span className="text-xs font-bold text-slate-800">Restore Data</span>
-                  <span className="text-[10px] text-slate-500">Upload JSON file</span>
-                  <input type="file" accept=".json" onChange={handleFileUpload} className="hidden" />
-                </label>
+                {!isDemoMode && (
+                  <label className="p-3 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl flex flex-col items-center justify-center text-center space-y-1 transition cursor-pointer">
+                    <Upload className="w-5 h-5 text-indigo-600" />
+                    <span className="text-xs font-bold text-slate-800">Restore Data</span>
+                    <span className="text-[10px] text-slate-500">Upload JSON file</span>
+                    <input type="file" accept=".json" onChange={handleFileUpload} className="hidden" />
+                  </label>
+                )}
               </div>
             </div>
 
             {/* Reset & Delete (Danger Zone) */}
-            <div className="space-y-3 pb-5 border-b border-slate-200">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600">Danger Zone</h3>
+            {!isDemoMode && (
+              <div className="space-y-3 pb-5 border-b border-slate-200">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-rose-600">Danger Zone</h3>
 
-              <div className="p-4 bg-rose-50 rounded-xl border border-rose-200 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-rose-900 block">Reset Journal</span>
-                  <span className="text-[11px] text-rose-700">Clears all trades, notes & profile details.</span>
+                <div className="p-4 bg-rose-50 rounded-xl border border-rose-200 flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-rose-900 block">Reset Journal</span>
+                    <span className="text-[11px] text-rose-700">Clears all trades, notes & profile details.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowResetConfirmModal(true)}
+                    className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold text-xs rounded-xl transition cursor-pointer flex items-center space-x-1.5 shadow-xs"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset All Data</span>
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowResetConfirmModal(true)}
-                  className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-bold text-xs rounded-xl transition cursor-pointer flex items-center space-x-1.5 shadow-xs"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset All Data</span>
-                </button>
               </div>
-            </div>
+            )}
 
             {/* Admin Portal Easy Login Button at bottom */}
             {onOpenAdminPortal && (

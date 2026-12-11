@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Clock, Calendar, User, ShieldCheck, Settings, Plus, BarChart3, BookOpen, ShieldAlert, GraduationCap, Send, CheckCircle2, Radio, Link2, Bot, Sparkles, Headphones, Layers3 } from 'lucide-react';
+import { Clock, Calendar, User, ShieldCheck, Settings, Plus, BarChart3, BookOpen, ShieldAlert, GraduationCap, Send, CheckCircle2, Radio, Link2, Bot, Sparkles, Headphones, Layers3, Lock } from 'lucide-react';
 import { TraderProfile, UserSession } from '../types';
 import { Logo } from './Logo';
 
@@ -19,6 +19,7 @@ interface HeaderProps {
   onOpenAdminPortal?: () => void;
   isExpiringSoon?: boolean;
   sessionExpiryDate?: number;
+  isDemoMode?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -36,6 +37,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenAdminPortal,
   isExpiringSoon,
   sessionExpiryDate,
+  isDemoMode,
 }) => {
   const [timeStr, setTimeStr] = useState('');
   const [dateStr, setDateStr] = useState('');
@@ -99,23 +101,27 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           {/* Main Title & Branding */}
           <div>
-            <div className="flex items-center space-x-3.5">
-              <Logo className="text-3xl" />
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-3.5">
+              <Logo size="lg" />
               <div>
                 <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                  <span className="text-[11px] font-extrabold uppercase tracking-widest text-blue-600 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full">
-                    {profile.instituteName || 'WealthOn Trading Academy'}
-                  </span>
-                  
-                  {/* Student Dashboard Active Plan - Limited Badge */}
-                  <span className="text-[11px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-300 px-2.5 py-0.5 rounded-full flex items-center space-x-1 shadow-2xs">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Active Plan - Limited</span>
-                  </span>
-
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" title="System Active"></span>
+                  {/* Plan / Demo Mode Badge */}
+                  {isDemoMode ? (
+                    <span className="text-[11px] font-extrabold bg-amber-100 text-amber-950 border border-amber-300 px-2.5 py-0.5 rounded-full flex items-center space-x-1 shadow-2xs">
+                      <Lock className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Demo Account • View Only</span>
+                    </span>
+                  ) : (
+                    <>
+                      <span className="text-[11px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-300 px-2.5 py-0.5 rounded-full flex items-center space-x-1 shadow-2xs">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Active Plan - Limited</span>
+                      </span>
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse inline-block" title="System Active"></span>
+                    </>
+                  )}
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight mt-0.5">
+                <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight mt-1">
                   Journal Today, Profit Tomorrow
                 </h1>
               </div>
@@ -141,9 +147,9 @@ export const Header: React.FC<HeaderProps> = ({
                   <button
                     onClick={onLogout}
                     className="ml-1 text-[10px] font-bold text-rose-600 hover:text-rose-800 hover:underline bg-rose-50 px-1.5 py-0.5 rounded cursor-pointer"
-                    title="Switch student account or log out"
+                    title={isDemoMode ? 'Exit Demo Account' : 'Switch student account or log out'}
                   >
-                    Switch
+                    {isDemoMode ? 'Exit Demo' : 'Switch'}
                   </button>
                 )}
               </div>
@@ -178,7 +184,7 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {onOpenSendToMentor && (
+            {!isDemoMode && onOpenSendToMentor && (
               <button
                 onClick={onOpenSendToMentor}
                 className="py-2.5 px-3.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs sm:text-sm rounded-xl transition flex items-center space-x-1.5 cursor-pointer shadow-2xs"
@@ -209,14 +215,20 @@ export const Header: React.FC<HeaderProps> = ({
               <Settings className="w-5 h-5" />
             </button>
 
-
-            <button
-              onClick={onOpenAddTrade}
-              className="py-2.5 px-4 sm:px-5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm rounded-xl shadow-md shadow-blue-500/20 transition flex items-center space-x-2 cursor-pointer"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>Add Trade</span>
-            </button>
+            {isDemoMode ? (
+              <div className="py-2 px-3.5 bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs rounded-xl flex items-center space-x-1.5">
+                <Lock className="w-3.5 h-3.5 text-amber-700" />
+                <span>View-Only Demo</span>
+              </div>
+            ) : (
+              <button
+                onClick={onOpenAddTrade}
+                className="py-2.5 px-4 sm:px-5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm rounded-xl shadow-md shadow-blue-500/20 transition flex items-center space-x-2 cursor-pointer"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Add Trade</span>
+              </button>
+            )}
           </div>
         </div>
 

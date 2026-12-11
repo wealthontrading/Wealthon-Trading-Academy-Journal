@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Star, MessageSquare, Send, CheckCircle2, AlertCircle, RefreshCw, Sparkles } from 'lucide-react';
+import { Star, MessageSquare, Send, CheckCircle2, AlertCircle, RefreshCw, Sparkles, Lock } from 'lucide-react';
 import { saveFeedbackToFirestore } from '../utils/firebaseSync';
 import { FeedbackItem, TraderProfile, UserSession } from '../types';
 
@@ -7,9 +7,10 @@ interface FeedbackViewProps {
   profile?: TraderProfile;
   userSession?: UserSession | null;
   defaultTab?: 'Feedback' | 'Idea';
+  isDemoMode?: boolean;
 }
 
-export const FeedbackView: React.FC<FeedbackViewProps> = ({ profile, userSession, defaultTab = 'Feedback' }) => {
+export const FeedbackView: React.FC<FeedbackViewProps> = ({ profile, userSession, defaultTab = 'Feedback', isDemoMode = false }) => {
   const [feedbackType, setFeedbackType] = useState<'Feedback' | 'Complaint' | 'Idea'>(defaultTab);
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number>(0);
@@ -37,6 +38,7 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ profile, userSession
 
   const handleSubmitFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode) return;
     setErrorMsg(null);
     if (!userEmail.trim()) {
       setErrorMsg('Please enter your email address.');
@@ -167,6 +169,16 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ profile, userSession
             </div>
           ) : (
             <form onSubmit={handleSubmitFeedback} className="space-y-5">
+              {isDemoMode && (
+                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-start space-x-2.5 text-amber-900 text-xs">
+                  <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">Demo Account — View Only</span>
+                    <span>Submitting feedback, ideas, or complaints is disabled in Demo mode.</span>
+                  </div>
+                </div>
+              )}
+
               {errorMsg && (
                 <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-start space-x-2 text-rose-800 text-xs font-bold">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -184,10 +196,11 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ profile, userSession
                       <button
                         key={star}
                         type="button"
-                        onMouseEnter={() => setHoverRating(star)}
-                        onMouseLeave={() => setHoverRating(0)}
-                        onClick={() => setRating(star)}
-                        className="p-1 focus:outline-none cursor-pointer transition-transform hover:scale-110"
+                        disabled={isDemoMode}
+                        onMouseEnter={() => !isDemoMode && setHoverRating(star)}
+                        onMouseLeave={() => !isDemoMode && setHoverRating(0)}
+                        onClick={() => !isDemoMode && setRating(star)}
+                        className={`p-1 focus:outline-none transition-transform ${isDemoMode ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:scale-110'}`}
                       >
                         <Star
                           className={`w-10 h-10 transition-colors duration-200 ${
@@ -212,8 +225,9 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ profile, userSession
                 <div className="relative">
                   <select
                     value={category}
+                    disabled={isDemoMode}
                     onChange={(e) => setCategory(e.target.value as any)}
-                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition appearance-none cursor-pointer"
+                    className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition appearance-none cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                   >
                     <option value="Customer Support">Customer Support</option>
                     <option value="Platform Features">Platform Features</option>
@@ -238,10 +252,11 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ profile, userSession
                 </label>
                 <textarea
                   required
+                  disabled={isDemoMode}
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder={feedbackType === 'Feedback' ? "Tell us what you loved, or what we can improve..." : feedbackType === 'Idea' ? "I'd love to see a feature where..." : "Please describe the problem you encountered in detail..."}
-                  className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition min-h-[120px] resize-none"
+                  className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition min-h-[120px] resize-none disabled:opacity-70 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -250,9 +265,10 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ profile, userSession
                   <label className="block text-[11px] font-bold text-slate-700 mb-1.5 uppercase tracking-wider">Your Name</label>
                   <input
                     type="text"
+                    disabled={isDemoMode}
                     value={userName}
                     onChange={(e) => setUserName(e.target.value)}
-                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
+                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition disabled:opacity-70 disabled:cursor-not-allowed"
                   />
                 </div>
                 <div>
@@ -272,20 +288,26 @@ export const FeedbackView: React.FC<FeedbackViewProps> = ({ profile, userSession
                 <label className="block text-[11px] font-bold text-slate-700 mb-1.5 uppercase tracking-wider">Phone (Optional)</label>
                 <input
                   type="tel"
+                  disabled={isDemoMode}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="For follow-ups if needed"
-                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition"
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-sm font-medium focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition disabled:opacity-70 disabled:cursor-not-allowed"
                 />
               </div>
 
               <div className="pt-2">
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm rounded-xl shadow-md transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+                  disabled={isSubmitting || isDemoMode}
+                  className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm rounded-xl shadow-md transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {isSubmitting ? (
+                  {isDemoMode ? (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      <span>Demo View-Only (Submission Disabled)</span>
+                    </>
+                  ) : isSubmitting ? (
                     <span>Submitting...</span>
                   ) : (
                     <>

@@ -25,6 +25,7 @@ import {
   Trophy,
   Activity,
   Filter,
+  Lock,
 } from 'lucide-react';
 import {
   BarChart,
@@ -51,6 +52,7 @@ interface StrategyBuilderViewProps {
   onEditStrategy: (id: string, updatedFields: Partial<Omit<StrategyItem, 'id' | 'createdAt'>>) => void;
   onDeleteStrategy: (id: string) => void;
   onOpenAddTradeWithStrategy?: (strategyName: string) => void;
+  isDemoMode?: boolean;
 }
 
 const CATEGORIES = [
@@ -70,6 +72,7 @@ export const StrategyBuilderView: React.FC<StrategyBuilderViewProps> = ({
   onEditStrategy,
   onDeleteStrategy,
   onOpenAddTradeWithStrategy,
+  isDemoMode = false,
 }) => {
   // Top View Mode: 'overview' | 'single' | 'compare'
   const [viewMode, setViewMode] = useState<'overview' | 'single' | 'compare'>('overview');
@@ -489,6 +492,7 @@ export const StrategyBuilderView: React.FC<StrategyBuilderViewProps> = ({
   // Handle Submit New Strategy
   const handleCreateStrategy = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode) return;
     if (!newStratName.trim()) return;
 
     const rulesList = newStratRulesText
@@ -541,21 +545,28 @@ export const StrategyBuilderView: React.FC<StrategyBuilderViewProps> = ({
             </p>
           </div>
 
-          <button
-            onClick={() => {
-              setStrategyToEdit(null);
-              setNewStratName('');
-              setNewStratCategory('Option Buying');
-              setNewStratCustomCategory('');
-              setNewStratDescription('');
-              setNewStratRulesText('');
-              setIsAddModalOpen(true);
-            }}
-            className="px-5 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-sm rounded-2xl shadow-lg shadow-indigo-500/25 flex items-center space-x-2 shrink-0 cursor-pointer transition transform active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create New Strategy</span>
-          </button>
+          {isDemoMode ? (
+            <div className="px-4 py-2.5 bg-amber-500/20 text-amber-200 border border-amber-400/40 font-bold text-xs rounded-2xl flex items-center space-x-2 shrink-0">
+              <Lock className="w-4 h-4 text-amber-300" />
+              <span>Demo Account • View Only</span>
+            </div>
+          ) : (
+            <button
+              onClick={() => {
+                setStrategyToEdit(null);
+                setNewStratName('');
+                setNewStratCategory('Option Buying');
+                setNewStratCustomCategory('');
+                setNewStratDescription('');
+                setNewStratRulesText('');
+                setIsAddModalOpen(true);
+              }}
+              className="px-5 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-sm rounded-2xl shadow-lg shadow-indigo-500/25 flex items-center space-x-2 shrink-0 cursor-pointer transition transform active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create New Strategy</span>
+            </button>
+          )}
         </div>
 
         {/* Highlight Headline Metric Cards */}
@@ -973,21 +984,23 @@ export const StrategyBuilderView: React.FC<StrategyBuilderViewProps> = ({
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
                   No strategy matches your current search filters. Create a new custom strategy or adjust filters.
                 </p>
-                <button
-                  onClick={() => {
-                    setStrategyToEdit(null);
-                    setNewStratName('');
-                    setNewStratCategory('Option Buying');
-                    setNewStratCustomCategory('');
-                    setNewStratDescription('');
-                    setNewStratRulesText('');
-                    setIsAddModalOpen(true);
-                  }}
-                  className="mt-2 inline-flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Create Strategy Now</span>
-                </button>
+                {!isDemoMode && (
+                  <button
+                    onClick={() => {
+                      setStrategyToEdit(null);
+                      setNewStratName('');
+                      setNewStratCategory('Option Buying');
+                      setNewStratCustomCategory('');
+                      setNewStratDescription('');
+                      setNewStratRulesText('');
+                      setIsAddModalOpen(true);
+                    }}
+                    className="mt-2 inline-flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Create Strategy Now</span>
+                  </button>
+                )}
               </div>
             ) : (
               filteredStrategies.map((strat) => {
@@ -1039,7 +1052,7 @@ export const StrategyBuilderView: React.FC<StrategyBuilderViewProps> = ({
                             <span>Analyze Charts</span>
                           </button>
 
-                          {onOpenAddTradeWithStrategy && (
+                          {!isDemoMode && onOpenAddTradeWithStrategy && (
                             <button
                               onClick={() => onOpenAddTradeWithStrategy(strat.name)}
                               className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-xl transition flex items-center space-x-1.5 cursor-pointer"
@@ -1049,33 +1062,37 @@ export const StrategyBuilderView: React.FC<StrategyBuilderViewProps> = ({
                             </button>
                           )}
 
-                          <button
-                            onClick={() => {
-                              setStrategyToEdit(strat);
-                              setNewStratName(strat.name);
-                              const isStandardCategory = ['Option Buying', 'Option Selling', 'Scalping', 'Swing', 'Price Action'].includes(strat.category || '');
-                              setNewStratCategory(isStandardCategory ? (strat.category || 'Option Buying') : 'Custom');
-                              setNewStratCustomCategory(isStandardCategory ? '' : (strat.category || ''));
-                              setNewStratTimeframe(strat.timeframe || '5 min');
-                              setNewStratTargetWinRate(strat.targetWinRate || 65);
-                              setNewStratRiskReward(strat.riskRewardRatio || '1:2');
-                              setNewStratDescription(strat.description || '');
-                              setNewStratRulesText(strat.rules?.join('\n') || '');
-                              setIsAddModalOpen(true);
-                            }}
-                            className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition cursor-pointer"
-                            title="Edit Strategy"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
+                          {!isDemoMode && (
+                            <>
+                              <button
+                                onClick={() => {
+                                  setStrategyToEdit(strat);
+                                  setNewStratName(strat.name);
+                                  const isStandardCategory = ['Option Buying', 'Option Selling', 'Scalping', 'Swing', 'Price Action'].includes(strat.category || '');
+                                  setNewStratCategory(isStandardCategory ? (strat.category || 'Option Buying') : 'Custom');
+                                  setNewStratCustomCategory(isStandardCategory ? '' : (strat.category || ''));
+                                  setNewStratTimeframe(strat.timeframe || '5 min');
+                                  setNewStratTargetWinRate(strat.targetWinRate || 65);
+                                  setNewStratRiskReward(strat.riskRewardRatio || '1:2');
+                                  setNewStratDescription(strat.description || '');
+                                  setNewStratRulesText(strat.rules?.join('\n') || '');
+                                  setIsAddModalOpen(true);
+                                }}
+                                className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition cursor-pointer"
+                                title="Edit Strategy"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
 
-                          <button
-                            onClick={() => setStrategyToDelete(strat)}
-                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer"
-                            title="Delete Strategy"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                              <button
+                                onClick={() => setStrategyToDelete(strat)}
+                                className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer"
+                                title="Delete Strategy"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
 
                           <button
                             onClick={() =>
@@ -1269,7 +1286,7 @@ export const StrategyBuilderView: React.FC<StrategyBuilderViewProps> = ({
                 </div>
               </div>
 
-              {singleStratAnalytics?.strategy && onOpenAddTradeWithStrategy && (
+              {!isDemoMode && singleStratAnalytics?.strategy && onOpenAddTradeWithStrategy && (
                 <button
                   onClick={() => onOpenAddTradeWithStrategy(singleStratAnalytics.strategy.name)}
                   className="px-5 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-2xl transition flex items-center space-x-2 cursor-pointer shadow-md"
@@ -1587,7 +1604,9 @@ export const StrategyBuilderView: React.FC<StrategyBuilderViewProps> = ({
                   </div>
                 ) : (
                   <div className="p-8 text-center text-xs text-slate-400 bg-slate-50 rounded-2xl border border-slate-100">
-                    No trades logged under this strategy yet. Log a trade using "+ Add Trade" and select "{singleStratAnalytics.strategy.name}" as the strategy!
+                    {isDemoMode
+                      ? `No demo trades recorded under "${singleStratAnalytics.strategy.name}".`
+                      : `No trades logged under this strategy yet. Log a trade using "+ Add Trade" and select "${singleStratAnalytics.strategy.name}" as the strategy!`}
                   </div>
                 )}
               </div>

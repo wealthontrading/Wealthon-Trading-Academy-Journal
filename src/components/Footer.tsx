@@ -14,9 +14,8 @@ export const Footer: React.FC<FooterProps> = ({ onOpenPrivacy, onOpenDisclaimer 
         
         {/* LINKS & COPYRIGHT */}
         <div className="text-center space-y-3">
-          <div className="flex items-center justify-center space-x-2">
-            <Logo className="text-xl" />
-            <span className="text-sm font-extrabold text-white tracking-tight">WealthOn Trading Academy</span>
+          <div className="flex items-center justify-center">
+            <Logo size="md" />
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-medium text-slate-300">

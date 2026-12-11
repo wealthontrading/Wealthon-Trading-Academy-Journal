@@ -42,9 +42,18 @@ import {
   getStoredMaintenanceState,
   getStoredStudents,
   saveStoredMaintenanceState,
+  DEMO_CREDENTIALS,
+  isDemoAccount,
 } from '../utils/studentStorage';
 import { getStoredTrades } from '../utils/storage';
-import { subscribeMaintenanceModeFromFirestore, subscribeStudentsFromFirestore } from '../utils/firebaseSync';
+import {
+  DemoSessionDoc,
+  ensureDemoAccountSeededInFirestore,
+  forceResetDemoSession,
+  subscribeDemoSessionFromFirestore,
+  subscribeMaintenanceModeFromFirestore,
+  subscribeStudentsFromFirestore,
+} from '../utils/firebaseSync';
 
 interface AdminPortalProps {
   session: UserSession;
@@ -116,6 +125,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [maintReason, setMaintReason] = useState(maintState.reason || 'Scheduled Database & Platform Upgrade');
   const [maintDuration, setMaintDuration] = useState(maintState.estimatedDuration || '15-30 Minutes');
 
+  // Demo Session Lock State (Single-Device Enforcement)
+  const [demoSession, setDemoSession] = useState<DemoSessionDoc | null>(null);
+  const [isResettingDemo, setIsResettingDemo] = useState(false);
+
   useEffect(() => {
     const unsubMaint = subscribeMaintenanceModeFromFirestore((remoteState) => {
       if (remoteState) {
@@ -126,8 +139,33 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         if (remoteState.estimatedDuration) setMaintDuration(remoteState.estimatedDuration);
       }
     });
-    return () => unsubMaint();
+    const unsubDemo = subscribeDemoSessionFromFirestore((doc) => {
+      setDemoSession(doc);
+    });
+    return () => {
+      unsubMaint();
+      unsubDemo();
+    };
   }, []);
+
+  const handleResetDemoLock = async () => {
+    setIsResettingDemo(true);
+    try {
+      await forceResetDemoSession();
+      await ensureDemoAccountSeededInFirestore();
+      setBannerMsg({
+        type: 'success',
+        text: `Cleared 1-device lock for Demo Account (${DEMO_CREDENTIALS.email}) and synced demo data.`,
+      });
+    } catch (err: any) {
+      setBannerMsg({
+        type: 'error',
+        text: `Failed to reset demo lock: ${err?.message || 'Unknown error'}`,
+      });
+    } finally {
+      setIsResettingDemo(false);
+    }
+  };
 
   const handleUpdateMaintenanceMode = (activate: boolean) => {
     const updated: SystemMaintenanceState = {
@@ -254,15 +292,17 @@ Journal Today, Profit Tomorrow`;
       }
       
       await sendEmailViaGmail(student.email, subject, bodyText);
-      setBannerMsg({ type: 'success', text: `✅ Approval email sent successfully to ${student.email}!` });
-      window.alert(`✅ Approval email sent successfully to ${student.email}!`);
+      setBannerMsg({ type: 'success', text: `Approval email sent successfully to ${student.email}!` });
     } catch (err: any) {
       setBannerMsg({ type: 'error', text: `Failed to send email: ${err.message}` });
-      window.alert(`❌ Failed to send email: ${err.message}`);
     }
   };
 
   const handleApproveStatus = (email: string, status: 'approved' | 'disabled' | 'rejected') => {
+    if (isDemoAccount(email)) {
+      setBannerMsg({ type: 'error', text: 'Demo account status is locked and always active.' });
+      return;
+    }
     adminUpdateStudentStatus(email, status);
     setBannerMsg({
       type: 'success',
@@ -272,6 +312,11 @@ Journal Today, Profit Tomorrow`;
   };
 
   const handleSaveNewPassword = (email: string) => {
+    if (isDemoAccount(email)) {
+      setBannerMsg({ type: 'error', text: 'Demo account password cannot be changed.' });
+      setEditingPasswordEmail(null);
+      return;
+    }
     if (!editPassVal.trim()) return;
     adminUpdateStudentStatus(email, 'approved', editPassVal.trim());
     setEditingPasswordEmail(null);
@@ -281,6 +326,7 @@ Journal Today, Profit Tomorrow`;
   };
 
   const handleEditDates = (student: StudentAccount) => {
+    if (isDemoAccount(student.email)) return;
     setEditingDateEmail(student.email);
     // Format to yyyy-MM-ddThh:mm
     const formatForInput = (ms?: number) => {
@@ -293,6 +339,7 @@ Journal Today, Profit Tomorrow`;
   };
 
   const handleSaveDates = (email: string) => {
+    if (isDemoAccount(email)) return;
     const approvedAtTime = editApprovedAt ? new Date(editApprovedAt).getTime() : undefined;
     const expiryDateTime = editExpiryDate ? new Date(editExpiryDate).getTime() : undefined;
     adminUpdateStudentDates(email, approvedAtTime, expiryDateTime);
@@ -302,6 +349,11 @@ Journal Today, Profit Tomorrow`;
   };
 
   const confirmDeleteStudent = (email: string) => {
+    if (isDemoAccount(email)) {
+      setBannerMsg({ type: 'error', text: 'Demo account cannot be deleted.' });
+      setDeleteCandidate(null);
+      return;
+    }
     adminDeleteStudent(email);
     setBannerMsg({ type: 'success', text: `Deleted student record and all associated data for ${email}!` });
     setDeleteCandidate(null);
@@ -376,7 +428,7 @@ Journal Today, Profit Tomorrow`;
       <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-40 shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <Logo className="text-xl" />
+            <Logo size="md" />
             <div>
               <div className="flex items-center space-x-2">
                 <span className="text-[10px] font-extrabold uppercase tracking-widest text-indigo-300 bg-indigo-950 border border-indigo-800 px-2 py-0.5 rounded-full">
@@ -798,6 +850,44 @@ Journal Today, Profit Tomorrow`;
             </div>
           )}
 
+          {/* Demo Account Status & 1-Device Lock Control Bar */}
+          {(() => {
+            const isDemoActive = Boolean(
+              demoSession?.activeSessionId &&
+              demoSession.lastActiveAt &&
+              Date.now() - demoSession.lastActiveAt < 60_000
+            );
+            return (
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-2 py-0.5 bg-amber-500 text-slate-950 font-black text-[10px] rounded-md uppercase tracking-wider">
+                      DEMO ACCOUNT (VIEW-ONLY)
+                    </span>
+                    <span className="font-mono text-xs font-bold text-slate-900">
+                      ID: {DEMO_CREDENTIALS.email} | Pass: {DEMO_CREDENTIALS.password} | Name: {DEMO_CREDENTIALS.name}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-900 font-medium">
+                    {isDemoActive
+                      ? `Currently logged in on 1 device (${demoSession?.deviceInfo || 'Active browser'}) — last active ${new Date(demoSession!.lastActiveAt).toLocaleTimeString()}.`
+                      : 'Demo slot is currently free (0 active devices). Students can log in to preview sample journal data.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleResetDemoLock}
+                  disabled={isResettingDemo}
+                  className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl transition cursor-pointer flex items-center space-x-1.5 shrink-0 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isResettingDemo ? 'animate-spin' : ''}`} />
+                  <span>{isResettingDemo ? 'Resetting...' : 'Reset Demo Lock'}</span>
+                </button>
+              </div>
+            );
+          })()}
+
           {/* Quick Add & Approve Form */}
           <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
             <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider flex items-center space-x-1.5">
@@ -1008,15 +1098,23 @@ Journal Today, Profit Tomorrow`;
                   ) : (
                     paginatedStudents.map((s) => {
                       const studentTrades = getStoredTrades(s.email);
+                      const isDemo = isDemoAccount(s.email);
                       return (
-                        <tr key={s.id} className="hover:bg-slate-50 transition">
+                        <tr key={s.id} className={`transition ${isDemo ? 'bg-amber-50/50 hover:bg-amber-50' : 'hover:bg-slate-50'}`}>
                           <td className="py-3 px-4">
-                            <p className="font-extrabold text-slate-900 text-xs">{s.email}</p>
+                            <div className="flex items-center space-x-2">
+                              <p className="font-extrabold text-slate-900 text-xs">{s.email}</p>
+                              {isDemo && (
+                                <span className="px-1.5 py-0.5 bg-amber-400 text-slate-950 font-black text-[9px] rounded uppercase">
+                                  DEMO (VIEW-ONLY)
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[11px] text-slate-500">{s.name || 'Student'}</p>
                           </td>
 
                           <td className="py-3 px-4 text-[11px] text-slate-600 space-y-1 w-56">
-                            {editingDateEmail === s.email ? (
+                            {editingDateEmail === s.email && !isDemo ? (
                               <div className="space-y-2">
                                 <div>
                                   <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Login / Approved</label>
@@ -1046,9 +1144,9 @@ Journal Today, Profit Tomorrow`;
                                 <div className="flex flex-col gap-1">
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="font-semibold">Login:</span>
-                                    <span>{new Date(s.approvedAt || s.registeredAt).toLocaleString()}</span>
+                                    <span>{isDemo ? 'Always Active' : new Date(s.approvedAt || s.registeredAt).toLocaleString()}</span>
                                   </div>
-                                  {s.expiryDate && (
+                                  {!isDemo && s.expiryDate && (
                                     <div className="flex flex-col gap-1 mt-1 border-t border-slate-100 pt-1">
                                       <div className="flex items-center justify-between gap-2">
                                         <span className="font-semibold text-slate-500 text-[10px]">Expiry:</span>
@@ -1069,52 +1167,63 @@ Journal Today, Profit Tomorrow`;
                                     </div>
                                   )}
                                 </div>
-                                <button 
-                                  onClick={() => handleEditDates(s)}
-                                  className="absolute right-0 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-1 text-indigo-600 hover:bg-indigo-50 rounded"
-                                  title="Edit Dates"
-                                >
-                                  <Wrench className="w-3.5 h-3.5" />
-                                </button>
+                                {!isDemo && (
+                                  <button 
+                                    onClick={() => handleEditDates(s)}
+                                    className="absolute right-0 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity p-1 text-indigo-600 hover:bg-indigo-50 rounded"
+                                    title="Edit Dates"
+                                  >
+                                    <Wrench className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>
 
                           <td className="py-3 px-4">
-                            {s.status === 'approved' && (!s.expiryDate || Date.now() <= s.expiryDate) && (
-                              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                <span>Approved</span>
+                            {isDemo ? (
+                              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                                <Lock className="w-3 h-3 text-amber-700" />
+                                <span>View-Only Demo</span>
                               </span>
-                            )}
-                            {s.status === 'approved' && s.expiryDate && Date.now() > s.expiryDate && (
-                              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold">
-                                <Clock className="w-3 h-3 text-rose-600" />
-                                <span>Expired</span>
-                              </span>
-                            )}
-                            {s.status === 'pending' && (
-                              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold animate-pulse">
-                                <Clock className="w-3 h-3 text-amber-600" />
-                                <span>Pending Approval</span>
-                              </span>
-                            )}
-                            {s.status === 'disabled' && (
-                              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-300 text-slate-800 text-[11px] font-bold">
-                                <Lock className="w-3 h-3 text-slate-600" />
-                                <span>Disabled</span>
-                              </span>
-                            )}
-                            {s.status === 'rejected' && (
-                              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold">
-                                <XCircle className="w-3 h-3 text-rose-600" />
-                                <span>Rejected (Banned)</span>
-                              </span>
+                            ) : (
+                              <>
+                                {s.status === 'approved' && (!s.expiryDate || Date.now() <= s.expiryDate) && (
+                                  <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                    <span>Approved</span>
+                                  </span>
+                                )}
+                                {s.status === 'approved' && s.expiryDate && Date.now() > s.expiryDate && (
+                                  <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold">
+                                    <Clock className="w-3 h-3 text-rose-600" />
+                                    <span>Expired</span>
+                                  </span>
+                                )}
+                                {s.status === 'pending' && (
+                                  <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold animate-pulse">
+                                    <Clock className="w-3 h-3 text-amber-600" />
+                                    <span>Pending Approval</span>
+                                  </span>
+                                )}
+                                {s.status === 'disabled' && (
+                                  <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-300 text-slate-800 text-[11px] font-bold">
+                                    <Lock className="w-3 h-3 text-slate-600" />
+                                    <span>Disabled</span>
+                                  </span>
+                                )}
+                                {s.status === 'rejected' && (
+                                  <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold">
+                                    <XCircle className="w-3 h-3 text-rose-600" />
+                                    <span>Rejected (Banned)</span>
+                                  </span>
+                                )}
+                              </>
                             )}
                           </td>
 
                           <td className="py-3 px-4">
-                            {editingPasswordEmail === s.email ? (
+                            {editingPasswordEmail === s.email && !isDemo ? (
                               <div className="flex items-center space-x-1">
                                 <input
                                   type="text"
@@ -1143,17 +1252,19 @@ Journal Today, Profit Tomorrow`;
                                 <span className="font-mono bg-slate-100 text-slate-800 px-2 py-0.5 rounded text-[11px]">
                                   {s.password || 'student123'}
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingPasswordEmail(s.email);
-                                    setEditPassVal(s.password || 'student123');
-                                  }}
-                                  className="text-[11px] text-blue-600 hover:underline font-semibold cursor-pointer"
-                                  title="Change student password"
-                                >
-                                  <Key className="w-3 h-3" />
-                                </button>
+                                {!isDemo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingPasswordEmail(s.email);
+                                      setEditPassVal(s.password || 'student123');
+                                    }}
+                                    className="text-[11px] text-blue-600 hover:underline font-semibold cursor-pointer"
+                                    title="Change student password"
+                                  >
+                                    <Key className="w-3 h-3" />
+                                  </button>
+                                )}
                               </div>
                             )}
                           </td>
@@ -1166,54 +1277,69 @@ Journal Today, Profit Tomorrow`;
 
                           <td className="py-3 px-4 text-right">
                             <div className="flex items-center justify-end space-x-2">
-                              {s.status === 'pending' && (
+                              {isDemo ? (
                                 <button
-                                  onClick={() => handleApproveStatus(s.email, 'approved')}
-                                  className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition cursor-pointer shadow-2xs flex items-center space-x-1"
-                                  title="Approve student email"
+                                  type="button"
+                                  onClick={handleResetDemoLock}
+                                  disabled={isResettingDemo}
+                                  className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs rounded-lg transition cursor-pointer flex items-center space-x-1"
+                                  title="Reset 1-device session lock for Demo account"
                                 >
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>Approve Email</span>
+                                  <RefreshCw className={`w-3.5 h-3.5 ${isResettingDemo ? 'animate-spin' : ''}`} />
+                                  <span>Reset Lock</span>
                                 </button>
-                              )}
-
-                              {s.status === 'approved' && (
+                              ) : (
                                 <>
-                                  <button
-                                    onClick={() => handleSendApprovalEmail(s)}
-                                    className="px-2.5 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-700 font-bold text-xs rounded-lg transition cursor-pointer flex items-center space-x-1"
-                                    title="Send approval email to student"
-                                  >
-                                    <Mail className="w-3.5 h-3.5" />
-                                    <span>Send Email</span>
-                                  </button>
-                                  <button
-                                    onClick={() => handleApproveStatus(s.email, 'disabled')}
-                                    className="px-2 py-1 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition cursor-pointer text-xs font-semibold"
-                                    title="Disable account"
-                                  >
-                                    Disable
-                                  </button>
+                                  {s.status === 'pending' && (
+                                    <button
+                                      onClick={() => handleApproveStatus(s.email, 'approved')}
+                                      className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition cursor-pointer shadow-2xs flex items-center space-x-1"
+                                      title="Approve student email"
+                                    >
+                                      <CheckCircle2 className="w-3.5 h-3.5" />
+                                      <span>Approve Email</span>
+                                    </button>
+                                  )}
+
+                                  {s.status === 'approved' && (
+                                    <>
+                                      <button
+                                        onClick={() => handleSendApprovalEmail(s)}
+                                        className="px-2.5 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-700 font-bold text-xs rounded-lg transition cursor-pointer flex items-center space-x-1"
+                                        title="Send approval email to student"
+                                      >
+                                        <Mail className="w-3.5 h-3.5" />
+                                        <span>Send Email</span>
+                                      </button>
+                                      <button
+                                        onClick={() => handleApproveStatus(s.email, 'disabled')}
+                                        className="px-2 py-1 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition cursor-pointer text-xs font-semibold"
+                                        title="Disable account"
+                                      >
+                                        Disable
+                                      </button>
+                                    </>
+                                  )}
+
+                                  {s.status === 'approved' && s.expiryDate && Date.now() > s.expiryDate && (
+                                    <button
+                                      onClick={() => handleRenew(s.email)}
+                                      className="px-2 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg transition cursor-pointer text-xs font-semibold"
+                                      title="Renew plan"
+                                    >
+                                      Renew Plan
+                                    </button>
+                                  )}
+
+                                  {(s.status === 'disabled' || s.status === 'rejected') && (
+                                    <button
+                                      onClick={() => handleApproveStatus(s.email, 'approved')}
+                                      className="px-2.5 py-1 bg-emerald-600 text-white font-bold text-xs rounded-lg cursor-pointer"
+                                    >
+                                      Re-enable
+                                    </button>
+                                  )}
                                 </>
-                              )}
-
-                              {s.status === 'approved' && s.expiryDate && Date.now() > s.expiryDate && (
-                                <button
-                                  onClick={() => handleRenew(s.email)}
-                                  className="px-2 py-1 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg transition cursor-pointer text-xs font-semibold"
-                                  title="Renew plan"
-                                >
-                                  Renew Plan
-                                </button>
-                              )}
-
-                              {(s.status === 'disabled' || s.status === 'rejected') && (
-                                <button
-                                  onClick={() => handleApproveStatus(s.email, 'approved')}
-                                  className="px-2.5 py-1 bg-emerald-600 text-white font-bold text-xs rounded-lg cursor-pointer"
-                                >
-                                  Re-enable
-                                </button>
                               )}
 
                               <button
@@ -1225,13 +1351,15 @@ Journal Today, Profit Tomorrow`;
                                 <span>Inspect Journal</span>
                               </button>
 
-                              <button
-                                onClick={() => setDeleteCandidate(s.email)}
-                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                                title="Ban/Reject student record"
-                              >
-                                <XCircle className="w-4 h-4" />
-                              </button>
+                              {!isDemo && (
+                                <button
+                                  onClick={() => setDeleteCandidate(s.email)}
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                                  title="Ban/Reject student record"
+                                >
+                                  <XCircle className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>

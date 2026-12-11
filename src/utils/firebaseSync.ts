@@ -1,15 +1,27 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
   deleteDoc,
   where,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { DailyNote, StudentAccount, SystemMaintenanceState, Trade, TraderProfile, TradingGoal, TradingRule, BrokerRequest, FeedbackItem, StrategyItem } from '../types';
+import {
+  DEMO_PROFILE,
+  DEMO_STUDENT_RECORD,
+  getDemoDailyNotes,
+  getDemoGoals,
+  getDemoRules,
+  getDemoStrategies,
+  getDemoTrades,
+  isDemoAccount,
+} from './demoData';
 
 // Helper to sanitize document ID
 function cleanDocId(id: string): string {
@@ -36,9 +48,24 @@ export function subscribeStudentsFromFirestore(onUpdate: (students: StudentAccou
         snapshot.forEach((docSnap) => {
           const std = docSnap.data() as StudentAccount;
           if (std && std.email) {
-            fsStudentsMap.set(std.email.trim().toLowerCase(), std);
+            const clean = std.email.trim().toLowerCase();
+            if (isDemoAccount(clean)) {
+              fsStudentsMap.set(clean, {
+                ...std,
+                ...DEMO_STUDENT_RECORD,
+                activeSessionId: std.activeSessionId ?? null,
+                lastActiveAt: std.lastActiveAt,
+                activeDeviceInfo: std.activeDeviceInfo,
+              });
+            } else {
+              fsStudentsMap.set(clean, std);
+            }
           }
         });
+
+        if (!fsStudentsMap.has(DEMO_STUDENT_RECORD.email)) {
+          fsStudentsMap.set(DEMO_STUDENT_RECORD.email, DEMO_STUDENT_RECORD);
+        }
 
         const mergedList = Array.from(fsStudentsMap.values());
         localStorage.setItem('trading_journal_students_list', JSON.stringify(mergedList));
@@ -69,6 +96,7 @@ export async function saveStudentToFirestore(student: StudentAccount) {
 export async function deleteStudentFromFirestore(email: string) {
   try {
     const cleanEmail = email.trim().toLowerCase();
+    if (isDemoAccount(cleanEmail)) return;
     
     // Delete student doc
     const studentDocRef = doc(db, 'students', cleanDocId(cleanEmail));
@@ -113,7 +141,9 @@ export async function clearAllStudentsFromFirestore() {
     const snapshot = await getDocs(colRef);
     const promises: Promise<void>[] = [];
     snapshot.forEach((docSnap) => {
-      promises.push(deleteDoc(docSnap.ref));
+      if (docSnap.id !== DEMO_STUDENT_RECORD.id) {
+        promises.push(deleteDoc(docSnap.ref));
+      }
     });
     await Promise.all(promises);
   } catch (err) {
@@ -669,3 +699,211 @@ export async function deleteGoalFromFirestore(goalId: string, userEmail?: string
     console.warn('Failed to delete goal from Firestore:', err);
   }
 }
+
+// ----------------------------------------------------
+// DEMO ACCOUNT SINGLE-DEVICE SESSION & SEEDING
+// ----------------------------------------------------
+export interface DemoSessionDoc {
+  activeSessionId: string | null;
+  userEmail: string;
+  lastActiveAt: number;
+  loggedInAt?: number;
+  deviceInfo?: string;
+  forceNonce?: number;
+}
+
+export const DEMO_SESSION_TTL_MS = 60_000;
+
+export async function claimDemoSession(
+  sessionId: string,
+  deviceInfo: string
+): Promise<{ success: boolean; message: string }> {
+  const docRef = doc(db, 'systemSettings', 'demoSession');
+  const cleanDevice = (deviceInfo || 'Web Browser').slice(0, 120);
+  try {
+    const result = await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(docRef);
+      const now = Date.now();
+      if (snap.exists()) {
+        const data = snap.data() as DemoSessionDoc;
+        const isOtherSession = Boolean(data.activeSessionId && data.activeSessionId !== sessionId);
+        const isStillFresh = now - (data.lastActiveAt || 0) < DEMO_SESSION_TTL_MS;
+        if (isOtherSession && isStillFresh) {
+          return {
+            blocked: true,
+            deviceInfo: data.deviceInfo || 'another device',
+          };
+        }
+      }
+      transaction.set(
+        docRef,
+        {
+          activeSessionId: sessionId,
+          userEmail: DEMO_STUDENT_RECORD.email,
+          lastActiveAt: now,
+          loggedInAt: now,
+          deviceInfo: cleanDevice,
+        },
+        { merge: true }
+      );
+      return { blocked: false };
+    });
+
+    if (result.blocked) {
+      return {
+        success: false,
+        message:
+          'Demo account is currently active on another device. Only 1 device can log in at a time. Please logout from that device or wait 60 seconds and try again.',
+      };
+    }
+
+    // Reflect active session status on the demo student row for Admin visibility
+    saveStudentToFirestore({
+      ...DEMO_STUDENT_RECORD,
+      activeSessionId: sessionId,
+      lastActiveAt: Date.now(),
+      activeDeviceInfo: cleanDevice,
+    });
+
+    return { success: true, message: 'Demo session claimed.' };
+  } catch (err) {
+    console.warn('Failed to claim demo session in Firestore:', err);
+    return {
+      success: false,
+      message: 'Unable to verify single-device Demo lock right now. Please check your internet connection and try again.',
+    };
+  }
+}
+
+export async function heartbeatDemoSession(sessionId: string): Promise<void> {
+  if (!sessionId) return;
+  const docRef = doc(db, 'systemSettings', 'demoSession');
+  try {
+    await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(docRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as DemoSessionDoc;
+      if (data.activeSessionId === sessionId) {
+        transaction.set(docRef, { lastActiveAt: Date.now() }, { merge: true });
+      }
+    });
+  } catch (err) {
+    console.warn('Demo heartbeat failed:', err);
+  }
+}
+
+export async function releaseDemoSession(sessionId: string): Promise<void> {
+  if (!sessionId) return;
+  const docRef = doc(db, 'systemSettings', 'demoSession');
+  try {
+    await runTransaction(db, async (transaction) => {
+      const snap = await transaction.get(docRef);
+      if (!snap.exists()) return;
+      const data = snap.data() as DemoSessionDoc;
+      if (data.activeSessionId === sessionId) {
+        transaction.set(
+          docRef,
+          {
+            activeSessionId: null,
+            lastActiveAt: 0,
+            deviceInfo: '',
+          },
+          { merge: true }
+        );
+      }
+    });
+
+    saveStudentToFirestore({
+      ...DEMO_STUDENT_RECORD,
+      activeSessionId: null,
+      lastActiveAt: 0,
+      activeDeviceInfo: '',
+    });
+  } catch (err) {
+    console.warn('Failed to release demo session:', err);
+  }
+}
+
+export async function forceResetDemoSession(): Promise<void> {
+  const docRef = doc(db, 'systemSettings', 'demoSession');
+  try {
+    await setDoc(
+      docRef,
+      {
+        activeSessionId: null,
+        userEmail: DEMO_STUDENT_RECORD.email,
+        lastActiveAt: 0,
+        forceNonce: Date.now(),
+        deviceInfo: '',
+      },
+      { merge: true }
+    );
+    await saveStudentToFirestore({
+      ...DEMO_STUDENT_RECORD,
+      activeSessionId: null,
+      lastActiveAt: 0,
+      activeDeviceInfo: '',
+    });
+  } catch (err) {
+    console.warn('Failed to force reset demo session:', err);
+  }
+}
+
+export function subscribeDemoSessionFromFirestore(
+  onUpdate: (data: DemoSessionDoc | null) => void
+) {
+  const docRef = doc(db, 'systemSettings', 'demoSession');
+  try {
+    return onSnapshot(
+      docRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          onUpdate(snapshot.data() as DemoSessionDoc);
+        } else {
+          onUpdate(null);
+        }
+      },
+      (error) => {
+        console.warn('Firestore demo session sync error:', error);
+      }
+    );
+  } catch (err) {
+    console.warn('Failed to attach demo session listener:', err);
+    return () => {};
+  }
+}
+
+export async function ensureDemoAccountSeededInFirestore(forceRefresh = false): Promise<void> {
+  try {
+    const demoEmail = DEMO_STUDENT_RECORD.email;
+    await saveStudentToFirestore(DEMO_STUDENT_RECORD);
+
+    const profileRef = doc(db, 'profiles', cleanEmailId(demoEmail));
+    const profileSnap = await getDoc(profileRef);
+    const alreadySeeded = profileSnap.exists() && Boolean(profileSnap.data()?.seededDemoV1);
+    if (alreadySeeded && !forceRefresh) return;
+
+    await setDoc(
+      profileRef,
+      { ...DEMO_PROFILE, userEmail: demoEmail, seededDemoV1: true },
+      { merge: true }
+    );
+
+    const trades = getDemoTrades();
+    const notes = getDemoDailyNotes();
+    const rules = getDemoRules();
+    const goals = getDemoGoals();
+    const strategies = getDemoStrategies();
+
+    await Promise.all([
+      ...trades.map((t) => saveTradeToFirestore(t, demoEmail)),
+      ...notes.map((n) => saveDailyNoteToFirestore(n, demoEmail)),
+      ...rules.map((r) => saveRuleToFirestore(r, demoEmail)),
+      ...goals.map((g) => saveGoalToFirestore(g, demoEmail)),
+      ...strategies.map((s) => saveStrategyToFirestore(s, demoEmail)),
+    ]);
+  } catch (err) {
+    console.warn('Failed to seed demo account data in Firestore:', err);
+  }
+}
+

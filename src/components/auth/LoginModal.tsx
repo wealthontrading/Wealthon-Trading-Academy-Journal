@@ -20,18 +20,28 @@ import { StudentAccount, UserSession } from '../../types';
 import {
   authenticateAdmin,
   authenticateStudent,
+  DEMO_CREDENTIALS,
+  DEMO_WHATSAPP_BUY_URL,
   getStoredStudents,
+  isDemoAccount,
   registerStudentRequest,
+  saveStoredSession,
 } from '../../utils/studentStorage';
-import { subscribeStudentsFromFirestore } from '../../utils/firebaseSync';
+import {
+  claimDemoSession,
+  ensureDemoAccountSeededInFirestore,
+  subscribeStudentsFromFirestore,
+} from '../../utils/firebaseSync';
 import { EnquiryView } from '../EnquiryView';
 
 interface LoginModalProps {
   onLoginSuccess: (session: UserSession) => void;
+  logoutNotice?: string;
 }
 
-export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
+export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess, logoutNotice }) => {
   const [activeTab, setActiveTab] = useState<'student' | 'signup' | 'admin' | 'enquiry'>('signup');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   // Student Login State
   const [studentEmail, setStudentEmail] = useState('');
@@ -59,7 +69,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
   useEffect(() => {
     const unsubscribe = subscribeStudentsFromFirestore((updatedStudents: StudentAccount[]) => {
       const targetEmail = (waitingEmail || studentEmail || signupEmail).trim().toLowerCase();
-      if (targetEmail) {
+      if (targetEmail && !isDemoAccount(targetEmail)) {
         const student = updatedStudents.find((s) => s.email.trim().toLowerCase() === targetEmail);
         if (student && student.status === 'approved') {
           if (errorMsg.includes('pending') || errorMsg.includes('PENDING') || waitingEmail) {
@@ -82,7 +92,46 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
     return () => unsubscribe();
   }, [waitingEmail, studentEmail, signupEmail, errorMsg, onLoginSuccess]);
 
-  const handleStudentSubmit = (e: React.FormEvent) => {
+  const performDemoLogin = async (emailInput: string, passwordInput: string) => {
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    const sessionId = 'demo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    const res = authenticateStudent(emailInput, passwordInput, { skipSave: true, sessionId });
+    if (!res.success || !res.session) {
+      setErrorMsg(res.message);
+      return;
+    }
+
+    setIsLoggingIn(true);
+    const deviceInfo =
+      typeof navigator !== 'undefined'
+        ? `${navigator.platform || 'Web'} • ${navigator.userAgent.split(' ').pop() || 'Browser'}`
+        : 'Web Browser';
+
+    const claimRes = await claimDemoSession(sessionId, deviceInfo);
+    if (!claimRes.success) {
+      setIsLoggingIn(false);
+      setErrorMsg(claimRes.message);
+      return;
+    }
+
+    ensureDemoAccountSeededInFirestore().catch(() => {});
+
+    const demoSession: UserSession = {
+      ...res.session,
+      isDemo: true,
+      sessionId,
+    };
+    saveStoredSession(demoSession);
+    setSuccessMsg('Demo Account verified (12 Hrs Device Preview • View Only). Opening Demo Window...');
+    setTimeout(() => {
+      setIsLoggingIn(false);
+      onLoginSuccess(demoSession);
+    }, 350);
+  };
+
+  const handleStudentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
@@ -90,6 +139,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
     const cleanEmail = studentEmail.trim().toLowerCase();
     if (!cleanEmail) {
       setErrorMsg('Please enter your student email ID.');
+      return;
+    }
+
+    if (isDemoAccount(cleanEmail)) {
+      await performDemoLogin(cleanEmail, studentPassword);
       return;
     }
 
@@ -231,8 +285,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
       >
         {/* Header */}
         <div className="p-7 bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white text-center relative">
-          <Logo className="text-3xl" />
-          <h1 className="text-2xl font-black tracking-tight">WealthOn Trading Academy</h1>
+          <div className="flex justify-center mb-3">
+            <Logo size="xl" className="shadow-xl" />
+          </div>
           <p className="text-xs text-blue-200 mt-1">
             Every student gets an individual journal window across devices.
           </p>
@@ -299,6 +354,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
 
         {/* Content Body */}
         <div className="p-6 space-y-4">
+          {logoutNotice && !errorMsg && !successMsg && (
+            <div className="p-3 bg-amber-50 border border-amber-300 text-amber-900 rounded-xl text-xs flex items-center space-x-2 font-semibold">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>{logoutNotice}</span>
+            </div>
+          )}
+
           {errorMsg && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center space-x-2 font-medium">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
@@ -350,11 +412,49 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
                 <div className="pt-1">
                   <button
                     type="submit"
-                    className="w-full py-3 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-sm rounded-xl shadow-md shadow-blue-500/20 transition flex items-center justify-center space-x-2 cursor-pointer"
+                    disabled={isLoggingIn}
+                    className="w-full py-3 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:bg-blue-400 text-white font-bold text-sm rounded-xl shadow-md shadow-blue-500/20 transition flex items-center justify-center space-x-2 cursor-pointer"
                   >
-                    <span>Access My Student Window</span>
+                    <span>{isLoggingIn ? 'Verifying Session...' : 'Access My Student Window'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
+                </div>
+
+                {/* View-Only Demo Account Card */}
+                <div className="p-3.5 bg-amber-50/90 border border-amber-200 rounded-2xl space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold text-amber-900 uppercase tracking-wider flex items-center space-x-1.5">
+                      <Lock className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Demo Account (View Only)</span>
+                    </span>
+                    <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-md">
+                      12 Hrs • 1 Device
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-900 font-medium">
+                    ID: <span className="font-extrabold">{DEMO_CREDENTIALS.email}</span> • Password: <span className="font-extrabold">{DEMO_CREDENTIALS.password}</span>
+                  </p>
+                  <button
+                    type="button"
+                    disabled={isLoggingIn}
+                    onClick={() => {
+                      setStudentEmail(DEMO_CREDENTIALS.email);
+                      setStudentPassword(DEMO_CREDENTIALS.password);
+                      performDemoLogin(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password);
+                    }}
+                    className="w-full py-2 bg-amber-500 hover:bg-amber-600 disabled:bg-amber-300 text-slate-950 font-extrabold text-xs rounded-xl transition cursor-pointer shadow-sm"
+                  >
+                    {isLoggingIn ? 'Checking Device Lock...' : 'Open Demo Account (12 Hrs View Only)'}
+                  </button>
+                  <a
+                    href={DEMO_WHATSAPP_BUY_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center space-x-1.5 shadow-sm"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Buy Full Plan on WhatsApp</span>
+                  </a>
                 </div>
 
                 <div className="text-center pt-1">
@@ -432,6 +532,28 @@ export const LoginModal: React.FC<LoginModalProps> = ({ onLoginSuccess }) => {
                   </button>
                 </div>
               </form>
+
+              <div className="p-3 bg-amber-50/90 border border-amber-200 rounded-2xl flex items-center justify-between gap-2">
+                <div className="text-left">
+                  <p className="text-[11px] font-extrabold text-amber-900">Want to preview the setup first?</p>
+                  <p className="text-[10px] text-amber-800 font-semibold">
+                    Demo ID: {DEMO_CREDENTIALS.email} • Pass: {DEMO_CREDENTIALS.password}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('student');
+                    setStudentEmail(DEMO_CREDENTIALS.email);
+                    setStudentPassword(DEMO_CREDENTIALS.password);
+                    setErrorMsg('');
+                    setSuccessMsg('');
+                  }}
+                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-[11px] rounded-xl transition cursor-pointer shrink-0"
+                >
+                  Try Demo
+                </button>
+              </div>
 
               <div className="pt-2 border-t border-slate-100 mt-4 text-center">
                 <p className="text-xs text-slate-500 mb-2 font-medium">Want to join WealthOn Trading Academy?</p>

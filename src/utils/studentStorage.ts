@@ -1,5 +1,26 @@
 import { BrokerRequest, StudentAccount, SystemMaintenanceState, UserSession } from '../types';
+import {
+  DEMO_CREDENTIALS,
+  DEMO_DEVICE_DURATION_MS,
+  DEMO_STUDENT_RECORD,
+  DEMO_WHATSAPP_BUY_URL,
+  formatDemoCountdown,
+  getDemoDeviceWindow,
+  getOrInitDemoDeviceWindow,
+  isDemoAccount,
+} from './demoData';
 import { clearAllStudentsFromFirestore, deleteStudentFromFirestore, saveBrokerRequestToFirestore, saveMaintenanceModeToFirestore, saveStudentToFirestore } from './firebaseSync';
+
+export {
+  DEMO_CREDENTIALS,
+  DEMO_DEVICE_DURATION_MS,
+  DEMO_STUDENT_RECORD,
+  DEMO_WHATSAPP_BUY_URL,
+  formatDemoCountdown,
+  getDemoDeviceWindow,
+  getOrInitDemoDeviceWindow,
+  isDemoAccount,
+};
 
 const STUDENTS_STORAGE_KEY = 'trading_journal_students_list';
 const SESSION_STORAGE_KEY = 'trading_journal_active_session';
@@ -15,16 +36,31 @@ export const ADMIN_MPIN = '246788';
 
 const DEFAULT_STUDENTS: StudentAccount[] = [];
 
+function ensureDemoInList(list: StudentAccount[]): StudentAccount[] {
+  const withoutDemo = list.filter((s) => !isDemoAccount(s.email));
+  const existingDemo = list.find((s) => isDemoAccount(s.email));
+  const demoEntry: StudentAccount = existingDemo
+    ? {
+        ...existingDemo,
+        ...DEMO_STUDENT_RECORD,
+        activeSessionId: existingDemo.activeSessionId ?? null,
+        lastActiveAt: existingDemo.lastActiveAt,
+        activeDeviceInfo: existingDemo.activeDeviceInfo,
+      }
+    : DEMO_STUDENT_RECORD;
+  return [demoEntry, ...withoutDemo];
+}
+
 export function getStoredStudents(): StudentAccount[] {
   const data = localStorage.getItem(STUDENTS_STORAGE_KEY);
   if (!data) {
-    return [];
+    return [DEMO_STUDENT_RECORD];
   }
   try {
     const parsed = JSON.parse(data);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? ensureDemoInList(parsed) : [DEMO_STUDENT_RECORD];
   } catch {
-    return [];
+    return [DEMO_STUDENT_RECORD];
   }
 }
 
@@ -38,6 +74,12 @@ export function saveStoredStudents(students: StudentAccount[]): void {
 export function registerStudentRequest(email: string, name: string, password?: string): { success: boolean; message: string } {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return { success: false, message: 'Email address is required.' };
+  if (isDemoAccount(cleanEmail)) {
+    return {
+      success: false,
+      message: 'demo@free.com is the official View-Only Demo Account. Switch to Student Login and sign in with ID: demo@free.com and Password: 123456.',
+    };
+  }
 
   const students = getStoredStudents();
   const existing = students.find((s) => s.email.toLowerCase() === cleanEmail);
@@ -78,6 +120,12 @@ export function adminAddAndApproveStudent(
 ): { success: boolean; message: string; student?: StudentAccount } {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return { success: false, message: 'Email address is required.' };
+  if (isDemoAccount(cleanEmail)) {
+    return {
+      success: false,
+      message: 'demo@free.com is a fixed View-Only Demo Account and cannot be edited.',
+    };
+  }
 
   const students = getStoredStudents();
   const existingIdx = students.findIndex((s) => s.email.toLowerCase() === cleanEmail);
@@ -121,10 +169,14 @@ export function adminUpdateStudentStatus(
   newPassword?: string,
   renew: boolean = false
 ): StudentAccount[] {
+  const cleanTarget = email.trim().toLowerCase();
+  if (isDemoAccount(cleanTarget)) {
+    return getStoredStudents();
+  }
   const students = getStoredStudents();
   let updatedStudent: StudentAccount | undefined;
   const updated = students.map((s) => {
-    if (s.email.toLowerCase() === email.trim().toLowerCase()) {
+    if (s.email.toLowerCase() === cleanTarget) {
       const now = Date.now();
       const thirtyTwoDaysExpiry = now + 32 * 24 * 60 * 60 * 1000;
       
@@ -159,10 +211,14 @@ export function adminUpdateStudentDates(
   approvedAt: number | undefined,
   expiryDate: number | undefined
 ): StudentAccount[] {
+  const cleanTarget = email.trim().toLowerCase();
+  if (isDemoAccount(cleanTarget)) {
+    return getStoredStudents();
+  }
   const students = getStoredStudents();
   let updatedStudent: StudentAccount | undefined;
   const updated = students.map((s) => {
-    if (s.email.toLowerCase() === email.trim().toLowerCase()) {
+    if (s.email.toLowerCase() === cleanTarget) {
       const res = {
         ...s,
         approvedAt: approvedAt !== undefined ? approvedAt : s.approvedAt,
@@ -181,31 +237,71 @@ export function adminUpdateStudentDates(
 }
 
 export function adminDeleteStudent(email: string): StudentAccount[] {
+  const cleanTarget = email.trim().toLowerCase();
+  if (isDemoAccount(cleanTarget)) {
+    return getStoredStudents();
+  }
   const students = getStoredStudents();
-  const updated = students.filter((s) => s.email.toLowerCase() !== email.trim().toLowerCase());
+  const updated = students.filter((s) => s.email.toLowerCase() !== cleanTarget);
   saveStoredStudents(updated);
   deleteStudentFromFirestore(email);
   // Also clean local data immediately
-  localStorage.removeItem(`trading_journal_trades_${email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`);
-  localStorage.removeItem(`trading_journal_notes_${email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`);
-  localStorage.removeItem(`trading_journal_goals_${email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`);
-  localStorage.removeItem(`trading_journal_rules_${email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`);
-  localStorage.removeItem(`trading_journal_broker_${email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`);
+  localStorage.removeItem(`trading_journal_trades_${cleanTarget.replace(/[^a-z0-9]/g, '_')}`);
+  localStorage.removeItem(`trading_journal_notes_${cleanTarget.replace(/[^a-z0-9]/g, '_')}`);
+  localStorage.removeItem(`trading_journal_goals_${cleanTarget.replace(/[^a-z0-9]/g, '_')}`);
+  localStorage.removeItem(`trading_journal_rules_${cleanTarget.replace(/[^a-z0-9]/g, '_')}`);
+  localStorage.removeItem(`trading_journal_broker_${cleanTarget.replace(/[^a-z0-9]/g, '_')}`);
   return updated;
 }
 
 export function clearAllStudents(): StudentAccount[] {
-  localStorage.setItem(STUDENTS_STORAGE_KEY, JSON.stringify([]));
+  const kept = [DEMO_STUDENT_RECORD];
+  localStorage.setItem(STUDENTS_STORAGE_KEY, JSON.stringify(kept));
   clearAllStudentsFromFirestore();
-  return [];
+  return kept;
 }
 
 export function authenticateStudent(
   email: string,
-  password?: string
+  password?: string,
+  options?: { skipSave?: boolean; sessionId?: string }
 ): { success: boolean; message: string; session?: UserSession } {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail) return { success: false, message: 'Please enter your email ID.' };
+
+  if (isDemoAccount(cleanEmail)) {
+    if ((password || '').trim() !== DEMO_CREDENTIALS.password) {
+      return {
+        success: false,
+        message: 'Incorrect password for Demo Account. Use Password: 123456',
+      };
+    }
+    const demoWindow = getOrInitDemoDeviceWindow();
+    if (demoWindow.isExpired) {
+      return {
+        success: false,
+        message:
+          'Your 12-hour Demo Account limit on this device has ended. Please buy a full plan via WhatsApp to continue.',
+      };
+    }
+    const demoSession: UserSession = {
+      email: DEMO_CREDENTIALS.email,
+      name: DEMO_CREDENTIALS.name,
+      role: 'student',
+      plan: 'Demo Account (View Only • 12 Hrs)',
+      expiryDate: demoWindow.expiresAt,
+      isDemo: true,
+      sessionId: options?.sessionId,
+    };
+    if (!options?.skipSave) {
+      saveStoredSession(demoSession);
+    }
+    return {
+      success: true,
+      message: 'Demo credentials verified.',
+      session: demoSession,
+    };
+  }
 
   const students = getStoredStudents();
   const student = students.find((s) => s.email.toLowerCase() === cleanEmail);
@@ -247,7 +343,9 @@ export function authenticateStudent(
     expiryDate: student.expiryDate,
   };
 
-  saveStoredSession(session);
+  if (!options?.skipSave) {
+    saveStoredSession(session);
+  }
   return { success: true, message: `Welcome back, ${student.name}!`, session };
 }
 

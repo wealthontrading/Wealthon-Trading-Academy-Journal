@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Server,
   TrendingUp,
+  Lock,
 } from 'lucide-react';
 import { BrokerRequest, UserSession } from '../types';
 import { getStoredBrokerRequests, saveStoredBrokerRequest } from '../utils/studentStorage';
@@ -19,6 +20,7 @@ import { subscribeBrokerRequestsFromFirestore } from '../utils/firebaseSync';
 
 interface BrokerConnectionPageProps {
   userSession?: UserSession | null;
+  isDemoMode?: boolean;
 }
 
 const POPULAR_BROKERS = [
@@ -37,7 +39,7 @@ const POPULAR_BROKERS = [
   { name: 'Other Broker', tag: 'Custom', color: 'from-slate-700 to-slate-900' },
 ];
 
-export const BrokerConnectionPage: React.FC<BrokerConnectionPageProps> = ({ userSession }) => {
+export const BrokerConnectionPage: React.FC<BrokerConnectionPageProps> = ({ userSession, isDemoMode = false }) => {
   const userEmail = userSession?.email || 'student@tradejournal.in';
   const userName = userSession?.name || 'Student';
 
@@ -81,11 +83,15 @@ export const BrokerConnectionPage: React.FC<BrokerConnectionPageProps> = ({ user
     return () => unsub();
   }, [userEmail]);
 
+  const [formError, setFormError] = useState<string | null>(null);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode) return;
+    setFormError(null);
     if (!selectedBroker) return;
     if (selectedBroker === 'Other Broker' && !customBroker.trim()) {
-      alert('Please specify your broker name.');
+      setFormError('Please specify your broker name.');
       return;
     }
 
@@ -205,6 +211,23 @@ export const BrokerConnectionPage: React.FC<BrokerConnectionPageProps> = ({ user
             </div>
           )}
 
+          {isDemoMode && (
+            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs flex items-start space-x-2.5">
+              <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div>
+                <span className="font-bold block">Demo Account — View Only</span>
+                <span>You can explore supported Indian brokers below, but submitting or updating broker requests is disabled in Demo mode.</span>
+              </div>
+            </div>
+          )}
+
+          {formError && (
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs font-bold flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-5">
             {/* Broker Selection Options Grid */}
             <div>
@@ -219,11 +242,15 @@ export const BrokerConnectionPage: React.FC<BrokerConnectionPageProps> = ({ user
                     <button
                       type="button"
                       key={item.name}
+                      disabled={isDemoMode}
                       onClick={() => {
+                        if (isDemoMode) return;
                         setSelectedBroker(item.name);
                         setSubmittedSuccess(false);
                       }}
-                      className={`p-3 rounded-xl border text-left transition flex flex-col justify-between space-y-2 cursor-pointer ${
+                      className={`p-3 rounded-xl border text-left transition flex flex-col justify-between space-y-2 ${
+                        isDemoMode ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'
+                      } ${
                         isSelected
                           ? 'bg-indigo-50/90 border-indigo-500 ring-2 ring-indigo-500/20 text-indigo-900 shadow-xs'
                           : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
@@ -253,10 +280,11 @@ export const BrokerConnectionPage: React.FC<BrokerConnectionPageProps> = ({ user
                 <input
                   type="text"
                   required
+                  disabled={isDemoMode}
                   value={customBroker}
                   onChange={(e) => setCustomBroker(e.target.value)}
                   placeholder="Enter your broker name (e.g. Sharekhan, Espresso, SAS Online)"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-xs text-slate-800 font-medium"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-xs text-slate-800 font-medium disabled:bg-slate-100 disabled:cursor-not-allowed"
                 />
               </div>
             )}
@@ -268,20 +296,26 @@ export const BrokerConnectionPage: React.FC<BrokerConnectionPageProps> = ({ user
               </label>
               <textarea
                 rows={2}
+                disabled={isDemoMode}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="e.g. I trade index options on mobile app, or I use multiple sub-accounts..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none text-xs text-slate-800"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none text-xs text-slate-800 disabled:bg-slate-100 disabled:cursor-not-allowed"
               />
             </div>
 
             {/* Submit Button */}
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-sm rounded-xl shadow-md shadow-indigo-500/20 transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+              disabled={isSubmitting || isDemoMode}
+              className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-sm rounded-xl shadow-md shadow-indigo-500/20 transition flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSubmitting ? (
+              {isDemoMode ? (
+                <>
+                  <Lock className="w-4 h-4" />
+                  <span>Demo View-Only (Submission Disabled)</span>
+                </>
+              ) : isSubmitting ? (
                 <span>Recording Preference...</span>
               ) : (
                 <>

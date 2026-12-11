@@ -52,6 +52,7 @@ interface AnalyticsViewProps {
   onViewTrade?: (trade: Trade) => void;
   onEditTrade?: (trade: Trade) => void;
   onDeleteTrade?: (id: string) => void;
+  isDemoMode?: boolean;
 }
 
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
@@ -61,6 +62,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   onViewTrade,
   onEditTrade,
   onDeleteTrade,
+  isDemoMode = false,
 }) => {
   const [selectedStrategyFilter, setSelectedStrategyFilter] = useState<string>('All');
   
@@ -455,11 +457,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                       {d.pnl > 0 ? `+${formatINR(d.pnl)}` : formatINR(d.pnl)}
                     </span>
                   </div>
-                ) : (
+                ) : !isDemoMode ? (
                   <span className="text-[10px] text-slate-400 font-semibold opacity-0 group-hover:opacity-100 transition-opacity text-center block">
                     + Log Trades
                   </span>
-                )}
+                ) : null}
               </button>
             );
           })}
@@ -974,7 +976,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   <div className="py-12 text-center text-slate-500 space-y-3">
                     <ListFilter className="w-12 h-12 text-slate-300 mx-auto" />
                     <p className="text-sm font-semibold text-slate-700">No orders recorded on {selectedDayOrdersDate}</p>
-                    <p className="text-xs text-slate-400">You can add trades for this date using the "+ Add Trade" button in the header.</p>
+                    <p className="text-xs text-slate-400">
+                      {isDemoMode
+                        ? 'View-Only Demo Mode: Logging or editing trades is disabled.'
+                        : 'You can add trades for this date using the "+ Add Trade" button in the header.'}
+                    </p>
                   </div>
                 ) : (
                   <div className="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs">

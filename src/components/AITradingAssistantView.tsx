@@ -20,6 +20,7 @@ import {
   ListPlus,
   Trash2,
   Lightbulb,
+  Lock,
 } from 'lucide-react';
 import { Trade, TradingRule, DailyNote, TraderProfile } from '../types';
 
@@ -37,6 +38,7 @@ interface AITradingAssistantViewProps {
   onSaveDailyNote: (note: DailyNote) => void;
   profile: TraderProfile;
   onNavigateTab: (tab: 'dashboard' | 'history' | 'analytics' | 'journal' | 'brokerConnection' | 'aiAssistant') => void;
+  isDemoMode?: boolean;
 }
 
 export const AITradingAssistantView: React.FC<AITradingAssistantViewProps> = ({
@@ -46,6 +48,7 @@ export const AITradingAssistantView: React.FC<AITradingAssistantViewProps> = ({
   onSaveDailyNote,
   profile,
   onNavigateTab,
+  isDemoMode = false,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'chat' | 'journal' | 'insights'>('journal');
 
@@ -339,7 +342,7 @@ Return JSON with this exact schema:
   };
 
   const handleSaveToDailyJournal = () => {
-    if (!generatedJournal) return;
+    if (isDemoMode || !generatedJournal) return;
 
     const newNote: DailyNote = {
       id: `ai_note_${Date.now()}`,
@@ -687,13 +690,20 @@ Return JSON with this exact schema:
                   <span className="text-xs font-black uppercase tracking-wider text-slate-500">
                     Session Reflection • {generatedJournal.date}
                   </span>
-                  <button
-                    onClick={handleSaveToDailyJournal}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition shadow-sm flex items-center space-x-1.5 cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Save to Daily Journal</span>
-                  </button>
+                  {isDemoMode ? (
+                    <span className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs rounded-xl">
+                      <Lock className="w-3.5 h-3.5 text-amber-700" />
+                      <span>View-Only Demo (Saving Disabled)</span>
+                    </span>
+                  ) : (
+                    <button
+                      onClick={handleSaveToDailyJournal}
+                      className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition shadow-sm flex items-center space-x-1.5 cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Save to Daily Journal</span>
+                    </button>
+                  )}
                 </div>
 
                 {journalSavedSuccess && (

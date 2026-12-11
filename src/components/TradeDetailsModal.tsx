@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Calendar, Clock, IndianRupee, Tag, Smile, FileText, Trash2, Edit2 } from 'lucide-react';
+import { X, Calendar, Clock, IndianRupee, Tag, Smile, FileText, Trash2, Edit2, Lock } from 'lucide-react';
 import { Trade } from '../types';
 import { formatINR } from '../utils/calculations';
 
@@ -9,6 +9,7 @@ interface TradeDetailsModalProps {
   onClose: () => void;
   onEdit: (trade: Trade) => void;
   onDelete?: (id: string) => void;
+  isDemoMode?: boolean;
 }
 
 export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
@@ -16,6 +17,7 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
   onClose,
   onEdit,
   onDelete,
+  isDemoMode,
 }) => {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
@@ -160,24 +162,33 @@ export const TradeDetailsModal: React.FC<TradeDetailsModalProps> = ({
             {/* Footer */}
             <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
               <div className="flex items-center space-x-2">
-                <button
-                  onClick={() => {
-                    onClose();
-                    onEdit(trade);
-                  }}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                  <span>Edit Trade</span>
-                </button>
-                {onDelete && (
-                  <button
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs rounded-xl transition flex items-center space-x-1.5 cursor-pointer border border-rose-200"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete Trade</span>
-                  </button>
+                {isDemoMode ? (
+                  <span className="px-3 py-1.5 bg-amber-100 text-amber-950 border border-amber-300 font-extrabold text-xs rounded-xl flex items-center space-x-1.5">
+                    <Lock className="w-3.5 h-3.5 text-amber-700" />
+                    <span>Demo Account • View Only</span>
+                  </span>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => {
+                        onClose();
+                        onEdit(trade);
+                      }}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl shadow-xs transition flex items-center space-x-1.5 cursor-pointer"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit Trade</span>
+                    </button>
+                    {onDelete && (
+                      <button
+                        onClick={() => setShowDeleteConfirm(true)}
+                        className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs rounded-xl transition flex items-center space-x-1.5 cursor-pointer border border-rose-200"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Trade</span>
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
               <button

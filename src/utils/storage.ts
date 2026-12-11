@@ -1,6 +1,15 @@
 import { DEFAULT_GOALS, DEFAULT_STRATEGY_ITEMS, DEFAULT_TRADING_RULES } from '../data/constants';
 import { DailyNote, ExecutionMode, StrategyItem, Trade, TraderProfile, TradingGoal, TradingRule, Withdrawal } from '../types';
 import {
+  DEMO_PROFILE,
+  getDemoDailyNotes,
+  getDemoGoals,
+  getDemoRules,
+  getDemoStrategies,
+  getDemoTrades,
+  isDemoAccount,
+} from './demoData';
+import {
   deleteTradeFromFirestore,
   saveDailyNoteToFirestore,
   saveProfileToFirestore,
@@ -30,6 +39,7 @@ function getScopedKey(baseKey: string, userEmail?: string): string {
 
 // Profile
 export function getStoredProfile(userEmail?: string): TraderProfile {
+  if (isDemoAccount(userEmail)) return DEMO_PROFILE;
   const key = getScopedKey(STORAGE_KEYS.PROFILE, userEmail);
   const data = localStorage.getItem(key);
   if (!data) {
@@ -57,6 +67,7 @@ export function getStoredProfile(userEmail?: string): TraderProfile {
 }
 
 export function saveStoredProfile(profile: TraderProfile, userEmail?: string): void {
+  if (isDemoAccount(userEmail)) return;
   const key = getScopedKey(STORAGE_KEYS.PROFILE, userEmail);
   localStorage.setItem(key, JSON.stringify(profile));
   saveProfileToFirestore(profile, userEmail);
@@ -64,6 +75,7 @@ export function saveStoredProfile(profile: TraderProfile, userEmail?: string): v
 
 // Trades
 export function getStoredTrades(userEmail?: string): Trade[] {
+  if (isDemoAccount(userEmail)) return getDemoTrades();
   const key = getScopedKey(STORAGE_KEYS.TRADES, userEmail);
   const data = localStorage.getItem(key);
   if (!data) {
@@ -79,11 +91,15 @@ export function getStoredTrades(userEmail?: string): Trade[] {
 }
 
 export function saveStoredTrades(trades: Trade[], userEmail?: string): void {
+  if (isDemoAccount(userEmail)) return;
   const key = getScopedKey(STORAGE_KEYS.TRADES, userEmail);
   localStorage.setItem(key, JSON.stringify(trades));
 }
 
 export function addTrade(trade: Omit<Trade, 'id' | 'createdAt'>, userEmail?: string): Trade {
+  if (isDemoAccount(userEmail)) {
+    return { ...trade, id: 'demo_readonly', createdAt: Date.now() };
+  }
   const trades = getStoredTrades(userEmail);
   const newTrade: Trade = {
     ...trade,
@@ -97,6 +113,7 @@ export function addTrade(trade: Omit<Trade, 'id' | 'createdAt'>, userEmail?: str
 }
 
 export function addMultipleTrades(newTrades: Omit<Trade, 'id' | 'createdAt'>[], userEmail?: string): Trade[] {
+  if (isDemoAccount(userEmail)) return getDemoTrades();
   const trades = getStoredTrades(userEmail);
   const processedTrades: Trade[] = newTrades.map((t, idx) => ({
     ...t,
@@ -113,6 +130,7 @@ export function addMultipleTrades(newTrades: Omit<Trade, 'id' | 'createdAt'>[], 
 }
 
 export function updateTrade(id: string, updatedFields: Partial<Trade>, userEmail?: string): Trade[] {
+  if (isDemoAccount(userEmail)) return getDemoTrades();
   const trades = getStoredTrades(userEmail);
   let found = false;
   const updated = trades.map((t) => {
@@ -141,6 +159,7 @@ export function updateTrade(id: string, updatedFields: Partial<Trade>, userEmail
 }
 
 export function deleteTrade(id: string, userEmail?: string): Trade[] {
+  if (isDemoAccount(userEmail)) return getDemoTrades();
   const trades = getStoredTrades(userEmail);
   const updated = trades.filter((t) => t.id !== id);
   saveStoredTrades(updated, userEmail);
@@ -150,6 +169,7 @@ export function deleteTrade(id: string, userEmail?: string): Trade[] {
 
 // Daily Notes
 export function getStoredDailyNotes(userEmail?: string): DailyNote[] {
+  if (isDemoAccount(userEmail)) return getDemoDailyNotes();
   const key = getScopedKey(STORAGE_KEYS.DAILY_NOTES, userEmail);
   const data = localStorage.getItem(key);
   if (!data) return [];
@@ -161,6 +181,7 @@ export function getStoredDailyNotes(userEmail?: string): DailyNote[] {
 }
 
 export function saveStoredDailyNotes(notes: DailyNote[], userEmail?: string): void {
+  if (isDemoAccount(userEmail)) return;
   const key = getScopedKey(STORAGE_KEYS.DAILY_NOTES, userEmail);
   localStorage.setItem(key, JSON.stringify(notes));
   if (Array.isArray(notes)) {
@@ -170,6 +191,7 @@ export function saveStoredDailyNotes(notes: DailyNote[], userEmail?: string): vo
 
 // Trading Rules
 export function getStoredRules(userEmail?: string): TradingRule[] {
+  if (isDemoAccount(userEmail)) return getDemoRules();
   const key = getScopedKey(STORAGE_KEYS.RULES, userEmail);
   const data = localStorage.getItem(key);
   if (!data) {
@@ -189,6 +211,7 @@ export function getStoredRules(userEmail?: string): TradingRule[] {
 }
 
 export function saveStoredRules(rules: TradingRule[], userEmail?: string): void {
+  if (isDemoAccount(userEmail)) return;
   const key = getScopedKey(STORAGE_KEYS.RULES, userEmail);
   localStorage.setItem(key, JSON.stringify(rules));
   if (Array.isArray(rules)) {
@@ -198,6 +221,7 @@ export function saveStoredRules(rules: TradingRule[], userEmail?: string): void 
 
 // Trading Goals
 export function getStoredGoals(userEmail?: string): TradingGoal[] {
+  if (isDemoAccount(userEmail)) return getDemoGoals();
   const key = getScopedKey(STORAGE_KEYS.GOALS, userEmail);
   const data = localStorage.getItem(key);
   if (!data) {
@@ -212,6 +236,7 @@ export function getStoredGoals(userEmail?: string): TradingGoal[] {
 }
 
 export function saveStoredGoals(goals: TradingGoal[], userEmail?: string): void {
+  if (isDemoAccount(userEmail)) return;
   const key = getScopedKey(STORAGE_KEYS.GOALS, userEmail);
   localStorage.setItem(key, JSON.stringify(goals));
   if (Array.isArray(goals)) {
@@ -221,6 +246,7 @@ export function saveStoredGoals(goals: TradingGoal[], userEmail?: string): void 
 
 // Profit Withdrawals
 export function getStoredWithdrawals(userEmail?: string): Withdrawal[] {
+  if (isDemoAccount(userEmail)) return [];
   const key = getScopedKey(STORAGE_KEYS.WITHDRAWALS, userEmail);
   const data = localStorage.getItem(key);
   if (!data) return [];
@@ -233,11 +259,15 @@ export function getStoredWithdrawals(userEmail?: string): Withdrawal[] {
 }
 
 export function saveStoredWithdrawals(withdrawals: Withdrawal[], userEmail?: string): void {
+  if (isDemoAccount(userEmail)) return;
   const key = getScopedKey(STORAGE_KEYS.WITHDRAWALS, userEmail);
   localStorage.setItem(key, JSON.stringify(withdrawals));
 }
 
 export function addWithdrawal(withdrawal: Omit<Withdrawal, 'id' | 'createdAt'>, userEmail?: string): Withdrawal {
+  if (isDemoAccount(userEmail)) {
+    return { ...withdrawal, id: 'demo_readonly', createdAt: Date.now() };
+  }
   const list = getStoredWithdrawals(userEmail);
   const newWithdrawal: Withdrawal = {
     ...withdrawal,
@@ -250,6 +280,7 @@ export function addWithdrawal(withdrawal: Omit<Withdrawal, 'id' | 'createdAt'>, 
 }
 
 export function deleteWithdrawal(id: string, userEmail?: string): Withdrawal[] {
+  if (isDemoAccount(userEmail)) return [];
   const list = getStoredWithdrawals(userEmail);
   const updated = list.filter((w) => w.id !== id);
   saveStoredWithdrawals(updated, userEmail);
@@ -273,6 +304,7 @@ export function exportBackupJSON(userEmail?: string): string {
 }
 
 export function importBackupJSON(jsonStr: string, userEmail?: string): boolean {
+  if (isDemoAccount(userEmail)) return false;
   try {
     const data = JSON.parse(jsonStr);
     if (data.profile) saveStoredProfile(data.profile, userEmail);
@@ -289,6 +321,7 @@ export function importBackupJSON(jsonStr: string, userEmail?: string): boolean {
 }
 
 export function resetAllData(userEmail?: string): void {
+  if (isDemoAccount(userEmail)) return;
   // Clear from Firestore first
   const trades = getStoredTrades(userEmail);
   const notes = getStoredDailyNotes(userEmail);
@@ -309,6 +342,7 @@ export function resetAllData(userEmail?: string): void {
 }
 
 export function seedSampleTrades(userEmail?: string): Trade[] {
+  if (isDemoAccount(userEmail)) return getDemoTrades();
   const today = new Date();
   const sampleTradesList: Trade[] = [];
 
@@ -383,6 +417,7 @@ export function seedSampleTrades(userEmail?: string): Trade[] {
 // STRATEGIES STORAGE
 // ----------------------------------------------------
 export function getStoredStrategies(userEmail?: string): StrategyItem[] {
+  if (isDemoAccount(userEmail)) return getDemoStrategies();
   const key = getScopedKey(STORAGE_KEYS.STRATEGIES, userEmail);
   const data = localStorage.getItem(key);
   if (!data) {
@@ -400,6 +435,7 @@ export function getStoredStrategies(userEmail?: string): StrategyItem[] {
 }
 
 export function saveStoredStrategies(strategies: StrategyItem[], userEmail?: string): void {
+  if (isDemoAccount(userEmail)) return;
   const key = getScopedKey(STORAGE_KEYS.STRATEGIES, userEmail);
   localStorage.setItem(key, JSON.stringify(strategies));
   if (Array.isArray(strategies)) {
@@ -411,6 +447,9 @@ export function addCustomStrategy(
   strategy: Omit<StrategyItem, 'id' | 'createdAt'>,
   userEmail?: string
 ): StrategyItem {
+  if (isDemoAccount(userEmail)) {
+    return { ...strategy, id: 'demo_readonly', createdAt: Date.now(), isPreset: true };
+  }
   const strategies = getStoredStrategies(userEmail);
   const newStrategy: StrategyItem = {
     ...strategy,
@@ -429,6 +468,7 @@ export function editCustomStrategy(
   updatedFields: Partial<Omit<StrategyItem, 'id' | 'createdAt'>>,
   userEmail?: string
 ): StrategyItem | null {
+  if (isDemoAccount(userEmail)) return null;
   const strategies = getStoredStrategies(userEmail);
   const index = strategies.findIndex((s) => s.id === id);
   if (index === -1) return null;
@@ -440,6 +480,7 @@ export function editCustomStrategy(
 }
 
 export function deleteCustomStrategy(id: string, userEmail?: string): void {
+  if (isDemoAccount(userEmail)) return;
   const strategies = getStoredStrategies(userEmail);
   const updated = strategies.filter((s) => s.id !== id);
   saveStoredStrategies(updated, userEmail);

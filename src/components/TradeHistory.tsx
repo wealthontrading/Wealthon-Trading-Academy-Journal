@@ -19,6 +19,7 @@ import {
   Plus,
   PlusCircle,
   Upload,
+  Lock,
 } from 'lucide-react';
 import { Trade } from '../types';
 import { formatINR } from '../utils/calculations';
@@ -33,6 +34,7 @@ interface TradeHistoryProps {
   onOpenSendToMentor?: () => void;
   onOpenAddTrade?: () => void;
   onAddMultipleTrades?: (trades: Omit<Trade, 'id' | 'createdAt'>[]) => void;
+  isDemoMode?: boolean;
 }
 
 export const TradeHistory: React.FC<TradeHistoryProps> = ({
@@ -44,10 +46,12 @@ export const TradeHistory: React.FC<TradeHistoryProps> = ({
   onOpenSendToMentor,
   onOpenAddTrade,
   onAddMultipleTrades,
+  isDemoMode,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isDemoMode) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -345,31 +349,40 @@ export const TradeHistory: React.FC<TradeHistoryProps> = ({
 
           {/* Export & Action Buttons */}
           <div className="flex flex-wrap items-center gap-2">
-            {onOpenSendToMentor && (
-              <button
-                onClick={onOpenSendToMentor}
-                className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs"
-                title="Send Trading Journal Report to Mentor / Academy"
-              >
-                <Send className="w-4 h-4 text-indigo-600" />
-                <span>Send to Mentor</span>
-              </button>
-            )}
+            {isDemoMode ? (
+              <span className="px-3 py-2 bg-amber-100 text-amber-950 border border-amber-300 rounded-xl text-xs font-extrabold flex items-center space-x-1.5">
+                <Lock className="w-3.5 h-3.5 text-amber-700" />
+                <span>View-Only Demo Data</span>
+              </span>
+            ) : (
+              <>
+                {onOpenSendToMentor && (
+                  <button
+                    onClick={onOpenSendToMentor}
+                    className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer shadow-2xs"
+                    title="Send Trading Journal Report to Mentor / Academy"
+                  >
+                    <Send className="w-4 h-4 text-indigo-600" />
+                    <span>Send to Mentor</span>
+                  </button>
+                )}
 
-            <input
-              type="file"
-              accept=".csv, .xlsx, .xls"
-              className="hidden"
-              ref={fileInputRef}
-              onChange={handleFileUpload}
-            />
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer"
-            >
-              <Upload className="w-4 h-4 text-indigo-600" />
-              <span>Import Trades</span>
-            </button>
+                <input
+                  type="file"
+                  accept=".csv, .xlsx, .xls"
+                  className="hidden"
+                  ref={fileInputRef}
+                  onChange={handleFileUpload}
+                />
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition cursor-pointer"
+                >
+                  <Upload className="w-4 h-4 text-indigo-600" />
+                  <span>Import Trades</span>
+                </button>
+              </>
+            )}
 
             <button
               onClick={() => exportTradesToExcel(filteredTrades, traderName)}
@@ -585,7 +598,7 @@ export const TradeHistory: React.FC<TradeHistoryProps> = ({
                 <tr>
                   <td colSpan={14} className="py-12 text-center text-slate-400">
                     <p className="text-sm font-semibold text-slate-600">No trades found matching your search or filters.</p>
-                    {onOpenAddTrade && (
+                    {!isDemoMode && onOpenAddTrade && (
                       <button
                         onClick={onOpenAddTrade}
                         className="mt-3 inline-flex items-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer"
@@ -679,20 +692,24 @@ export const TradeHistory: React.FC<TradeHistoryProps> = ({
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            onClick={() => onEditTrade(t)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
-                            title="Edit Trade"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => setTradeToDelete(t)}
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                            title="Delete Trade"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {!isDemoMode && (
+                            <>
+                              <button
+                                onClick={() => onEditTrade(t)}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
+                                title="Edit Trade"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => setTradeToDelete(t)}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                                title="Delete Trade"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

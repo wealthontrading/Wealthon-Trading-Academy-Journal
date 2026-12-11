@@ -30,6 +30,7 @@ interface CustomerSupportModalProps {
   profile?: TraderProfile;
   userSession?: UserSession | null;
   initialTab?: 'support' | 'renew' | 'feedback' | 'idea' | 'enquiry';
+  isDemoMode?: boolean;
 }
 
 export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
@@ -37,7 +38,8 @@ export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
   onClose,
   profile,
   userSession,
-  initialTab = 'support'
+  initialTab = 'support',
+  isDemoMode = false
 }) => {
   const [activeTab, setActiveTab] = useState<'support' | 'renew' | 'feedback' | 'idea' | 'enquiry'>(initialTab);
 
@@ -159,7 +161,7 @@ export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
           {/* Top Header */}
           <div className="p-5 bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 text-white flex items-center justify-between shrink-0">
             <div className="flex items-center space-x-3">
-              <Logo className="text-3xl" />
+              <Logo size="md" />
               <div>
                 <h2 className="text-lg font-black tracking-tight flex items-center space-x-2">
                   <span>Customer Support & Feedback</span>
@@ -410,16 +412,16 @@ export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
             )}
 
             {activeTab === 'feedback' && (
-              <FeedbackView profile={profile} userSession={userSession} defaultTab="Feedback" />
+              <FeedbackView profile={profile} userSession={userSession} defaultTab="Feedback" isDemoMode={isDemoMode} />
             )}
 
             {activeTab === 'idea' && (
-              <FeedbackView profile={profile} userSession={userSession} defaultTab="Idea" />
+              <FeedbackView profile={profile} userSession={userSession} defaultTab="Idea" isDemoMode={isDemoMode} />
             )}
 
             {activeTab === 'enquiry' && (
               <div className="p-4">
-                <EnquiryView />
+                <EnquiryView isDemoMode={isDemoMode} />
               </div>
             )}
 
@@ -428,8 +430,8 @@ export const CustomerSupportModal: React.FC<CustomerSupportModalProps> = ({
           {/* Footer */}
           <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 shrink-0">
             <div className="flex items-center space-x-2">
-              <Logo className="text-base" />
-              <span className="font-bold text-slate-700">WealthOn Trading Academy</span>
+              <Logo size="sm" />
+              <span className="font-bold text-slate-700">Helpline</span>
             </div>
             <button
               onClick={onClose}

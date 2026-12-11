@@ -58,14 +58,20 @@ export interface StudentAccount {
   approvedAt?: number;
   expiryDate?: number;
   notes?: string;
+  isDemo?: boolean;
+  activeSessionId?: string | null;
+  lastActiveAt?: number;
+  activeDeviceInfo?: string;
 }
 
 export interface UserSession {
   email: string;
   role: 'student' | 'admin';
   name: string;
-  plan: string; // "Active Plan - Limited"
+  plan: string; // "Active Plan - Limited" | "Demo Account (View Only)"
   expiryDate?: number;
+  isDemo?: boolean;
+  sessionId?: string;
 }
 
 export interface TraderProfile {

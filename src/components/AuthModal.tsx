@@ -104,7 +104,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             ✕
           </button>
           <div className="flex items-center space-x-3">
-            <Logo className="text-3xl" />
+            <Logo size="md" />
             <div>
               <span className="text-[10px] font-extrabold uppercase tracking-widest bg-blue-500/30 text-blue-200 border border-blue-400/30 px-2 py-0.5 rounded-full">
                 WealthOn Portal

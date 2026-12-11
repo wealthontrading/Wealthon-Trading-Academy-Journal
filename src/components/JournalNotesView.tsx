@@ -34,6 +34,7 @@ import {
   Sliders,
   ShieldCheck,
   Award as Trophy,
+  Lock,
 } from 'lucide-react';
 import { DailyNote, Trade, TradingGoal, TradingRule } from '../types';
 
@@ -48,6 +49,7 @@ interface JournalNotesViewProps {
   onSaveGoals: (goals: TradingGoal[]) => void;
   onTriggerToast?: (goal: TradingGoal) => void;
   onShowSavedModal?: () => void;
+  isDemoMode?: boolean;
 }
 
 const PRO_RULE_PRESETS: { text: string; category: TradingRule['category']; severity: TradingRule['severity'] }[] = [
@@ -83,6 +85,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   onSaveGoals,
   onTriggerToast,
   onShowSavedModal,
+  isDemoMode = false,
 }) => {
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -140,6 +143,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleAddLesson = () => {
+    if (isDemoMode) return;
     if (lessonText.trim()) {
       setLessonsList([...lessonsList, lessonText.trim()]);
       setLessonText('');
@@ -147,6 +151,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleAddMistake = () => {
+    if (isDemoMode) return;
     if (mistakeText.trim()) {
       setMistakesList([...mistakesList, mistakeText.trim()]);
       setMistakeText('');
@@ -154,6 +159,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleAddImprovement = () => {
+    if (isDemoMode) return;
     if (improvementText.trim()) {
       setImprovementsList([...improvementsList, improvementText.trim()]);
       setImprovementText('');
@@ -161,6 +167,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleInsertTemplate = () => {
+    if (isDemoMode) return;
     const template = `1. Market Structure & Key Levels:
 - Nifty Support: 
 - Nifty Resistance: 
@@ -176,6 +183,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
 
   const handleSaveDailyJournal = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode) return;
     const existing = dailyNotes.find((n) => n.date === selectedDate);
     const noteObj: DailyNote = {
       id: existing ? existing.id : `note_${Date.now()}`,
@@ -198,12 +206,14 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
 
   // Rule management
   const handleToggleRule = (id: string) => {
+    if (isDemoMode) return;
     const updated = rules.map((r) => (r.id === id ? { ...r, active: !r.active } : r));
     onSaveRules(updated);
   };
 
   const handleAddRule = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode) return;
     if (newRuleText.trim()) {
       const updated: TradingRule[] = [
         ...rules,
@@ -221,6 +231,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleAddPresetRule = (preset: typeof PRO_RULE_PRESETS[0]) => {
+    if (isDemoMode) return;
     if (rules.some((r) => r.text.toLowerCase() === preset.text.toLowerCase())) return;
     const updated: TradingRule[] = [
       ...rules,
@@ -236,6 +247,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleDeleteRule = (id: string) => {
+    if (isDemoMode) return;
     const updated = rules.filter((r) => r.id !== id);
     onSaveRules(updated);
   };
@@ -243,6 +255,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   // Goal management
   const handleAddGoal = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDemoMode) return;
     if (newGoalTitle.trim() && newGoalTarget !== '') {
       const updated: TradingGoal[] = [
         ...goals,
@@ -264,6 +277,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleAddPresetGoal = (preset: typeof PRO_GOAL_PRESETS[0]) => {
+    if (isDemoMode) return;
     const updated: TradingGoal[] = [
       ...goals,
       {
@@ -281,6 +295,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleUpdateGoalProgress = (id: string, delta: number) => {
+    if (isDemoMode) return;
     const updated = goals.map((g) => {
       if (g.id === id) {
         const newVal = Math.max(0, (g.currentValue || 0) + delta);
@@ -297,6 +312,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleSetGoalValue = (id: string, value: number) => {
+    if (isDemoMode) return;
     const updated = goals.map((g) => {
       if (g.id === id) {
         const newVal = Math.max(0, value);
@@ -313,7 +329,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleAutoSyncGoalsFromTrades = () => {
-    if (!trades || trades.length === 0) return;
+    if (isDemoMode || !trades || trades.length === 0) return;
     const totalPnl = trades.reduce((acc, t) => acc + (t.netPnL || 0), 0);
     const wins = trades.filter((t) => t.netPnL > 0);
     const winRate = trades.length > 0 ? Math.round((wins.length / trades.length) * 100) : 0;
@@ -339,6 +355,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   };
 
   const handleDeleteGoal = (id: string) => {
+    if (isDemoMode) return;
     const updated = goals.filter((g) => g.id !== id);
     onSaveGoals(updated);
   };
@@ -417,6 +434,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
   }, [trades]);
 
   const handleApplySuggestedQuotas = () => {
+    if (isDemoMode) return;
     const quotaGoals: TradingGoal[] = [
       {
         id: `goal_quota_trade_${Date.now()}`,
@@ -477,16 +495,23 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
 
           {/* Quick Actions & Stats Badges */}
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <button
-              onClick={() => {
-                if (onShowSavedModal) onShowSavedModal();
-                else alert('All journal & trading data synchronized!');
-              }}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition flex items-center space-x-1.5 cursor-pointer active:scale-95"
-            >
-              <Save className="w-4 h-4 text-white" />
-              <span>Save & Sync All Data</span>
-            </button>
+            {isDemoMode ? (
+              <span className="inline-flex items-center space-x-1.5 px-3.5 py-2 bg-amber-50 border border-amber-300 text-amber-900 font-bold text-xs rounded-xl">
+                <Lock className="w-3.5 h-3.5 text-amber-600" />
+                <span>View-Only Demo</span>
+              </span>
+            ) : (
+              <button
+                onClick={() => {
+                  if (onShowSavedModal) onShowSavedModal();
+                  else alert('All journal & trading data synchronized!');
+                }}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition flex items-center space-x-1.5 cursor-pointer active:scale-95"
+              >
+                <Save className="w-4 h-4 text-white" />
+                <span>Save & Sync All Data</span>
+              </button>
+            )}
 
             <div className="flex items-center space-x-2 bg-slate-50 p-2 rounded-2xl border border-slate-200">
               <div className="text-center px-2">
@@ -615,8 +640,9 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                   </label>
                   <select
                     value={marketCondition}
+                    disabled={isDemoMode}
                     onChange={(e) => setMarketCondition(e.target.value as any)}
-                    className="w-full p-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white text-slate-800 outline-none"
+                    className="w-full p-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white text-slate-800 outline-none disabled:bg-slate-100 disabled:cursor-not-allowed"
                   >
                     <option value="Bullish">Bullish Trend</option>
                     <option value="Bearish">Bearish Trend</option>
@@ -637,8 +663,9 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                       <button
                         key={star}
                         type="button"
-                        onClick={() => setMindsetRating(star)}
-                        className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                        disabled={isDemoMode}
+                        onClick={() => !isDemoMode && setMindsetRating(star)}
+                        className={`p-1.5 rounded-lg border transition ${isDemoMode ? 'cursor-not-allowed' : 'cursor-pointer'} ${
                           mindsetRating >= star
                             ? 'bg-amber-100 border-amber-300 text-amber-600 shadow-2xs'
                             : 'bg-white border-slate-200 text-slate-300 hover:text-slate-400'
@@ -666,10 +693,11 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                 </label>
                 <textarea
                   value={preMarketPlan}
+                  readOnly={isDemoMode}
                   onChange={(e) => setPreMarketPlan(e.target.value)}
                   rows={2}
                   placeholder="e.g. Nifty key support at 24,800. Only taking Long calls above 25,000 breakout. Max risk ₹2,000."
-                  className="w-full p-3 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="w-full p-3 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none read-only:bg-slate-50"
                 />
               </div>
 
@@ -679,21 +707,24 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                     Post-Market Review & Reflection Notes
                   </label>
-                  <button
-                    type="button"
-                    onClick={handleInsertTemplate}
-                    className="text-[11px] text-blue-600 font-bold hover:underline flex items-center space-x-1 cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    <span>Auto-insert Reflection Template</span>
-                  </button>
+                  {!isDemoMode && (
+                    <button
+                      type="button"
+                      onClick={handleInsertTemplate}
+                      className="text-[11px] text-blue-600 font-bold hover:underline flex items-center space-x-1 cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      <span>Auto-insert Reflection Template</span>
+                    </button>
+                  )}
                 </div>
                 <textarea
                   value={noteContent}
+                  readOnly={isDemoMode}
                   onChange={(e) => setNoteContent(e.target.value)}
                   rows={5}
                   placeholder="Describe your day's trades, execution mistakes, emotions during positions, and how market behaved..."
-                  className="w-full p-3.5 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none"
+                  className="w-full p-3.5 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-blue-500 outline-none read-only:bg-slate-50"
                 />
               </div>
 
@@ -706,51 +737,57 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                     <span>Lessons Learned</span>
                   </span>
 
-                  <div className="flex space-x-1">
-                    <input
-                      type="text"
-                      value={lessonText}
-                      onChange={(e) => setLessonText(e.target.value)}
-                      placeholder="Add key lesson..."
-                      className="flex-1 px-2.5 py-1 text-xs rounded-lg border border-emerald-300 bg-white outline-none"
-                      onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddLesson())}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddLesson}
-                      className="px-2 py-1 bg-emerald-600 text-white text-xs font-bold rounded-lg cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  {!isDemoMode && (
+                    <>
+                      <div className="flex space-x-1">
+                        <input
+                          type="text"
+                          value={lessonText}
+                          onChange={(e) => setLessonText(e.target.value)}
+                          placeholder="Add key lesson..."
+                          className="flex-1 px-2.5 py-1 text-xs rounded-lg border border-emerald-300 bg-white outline-none"
+                          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddLesson())}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddLesson}
+                          className="px-2 py-1 bg-emerald-600 text-white text-xs font-bold rounded-lg cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
 
-                  {/* Quick Chips */}
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {['Followed Stop-Loss', 'Waited for Setup', 'Took Profit at Target', 'Controlled Emotion'].map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => {
-                          if (!lessonsList.includes(chip)) setLessonsList([...lessonsList, chip]);
-                        }}
-                        className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-medium text-[10px] rounded-md transition cursor-pointer"
-                      >
-                        + {chip}
-                      </button>
-                    ))}
-                  </div>
+                      {/* Quick Chips */}
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {['Followed Stop-Loss', 'Waited for Setup', 'Took Profit at Target', 'Controlled Emotion'].map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => {
+                              if (!lessonsList.includes(chip)) setLessonsList([...lessonsList, chip]);
+                            }}
+                            className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-medium text-[10px] rounded-md transition cursor-pointer"
+                          >
+                            + {chip}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
 
                   <ul className="space-y-1 text-xs text-emerald-950 font-medium">
                     {lessonsList.map((item, idx) => (
                       <li key={idx} className="flex items-center justify-between bg-white px-2 py-1 rounded-md border border-emerald-200">
                         <span className="truncate">• {item}</span>
-                        <button
-                          type="button"
-                          onClick={() => setLessonsList(lessonsList.filter((_, i) => i !== idx))}
-                          className="text-emerald-700 hover:text-rose-600 font-bold ml-1"
-                        >
-                          ×
-                        </button>
+                        {!isDemoMode && (
+                          <button
+                            type="button"
+                            onClick={() => setLessonsList(lessonsList.filter((_, i) => i !== idx))}
+                            className="text-emerald-700 hover:text-rose-600 font-bold ml-1"
+                          >
+                            ×
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -763,51 +800,57 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                     <span>Mistakes Made</span>
                   </span>
 
-                  <div className="flex space-x-1">
-                    <input
-                      type="text"
-                      value={mistakeText}
-                      onChange={(e) => setMistakeText(e.target.value)}
-                      placeholder="Add mistake..."
-                      className="flex-1 px-2.5 py-1 text-xs rounded-lg border border-rose-300 bg-white outline-none"
-                      onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddMistake())}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddMistake}
-                      className="px-2 py-1 bg-rose-600 text-white text-xs font-bold rounded-lg cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  {!isDemoMode && (
+                    <>
+                      <div className="flex space-x-1">
+                        <input
+                          type="text"
+                          value={mistakeText}
+                          onChange={(e) => setMistakeText(e.target.value)}
+                          placeholder="Add mistake..."
+                          className="flex-1 px-2.5 py-1 text-xs rounded-lg border border-rose-300 bg-white outline-none"
+                          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddMistake())}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddMistake}
+                          className="px-2 py-1 bg-rose-600 text-white text-xs font-bold rounded-lg cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
 
-                  {/* Quick Chips */}
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {['Chased Entry (FOMO)', 'Overtraded', 'Moved Stop Loss', 'Revenge Traded'].map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => {
-                          if (!mistakesList.includes(chip)) setMistakesList([...mistakesList, chip]);
-                        }}
-                        className="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-900 font-medium text-[10px] rounded-md transition cursor-pointer"
-                      >
-                        + {chip}
-                      </button>
-                    ))}
-                  </div>
+                      {/* Quick Chips */}
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {['Chased Entry (FOMO)', 'Overtraded', 'Moved Stop Loss', 'Revenge Traded'].map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => {
+                              if (!mistakesList.includes(chip)) setMistakesList([...mistakesList, chip]);
+                            }}
+                            className="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-900 font-medium text-[10px] rounded-md transition cursor-pointer"
+                          >
+                            + {chip}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
 
                   <ul className="space-y-1 text-xs text-rose-950 font-medium">
                     {mistakesList.map((item, idx) => (
                       <li key={idx} className="flex items-center justify-between bg-white px-2 py-1 rounded-md border border-rose-200">
                         <span className="truncate">• {item}</span>
-                        <button
-                          type="button"
-                          onClick={() => setMistakesList(mistakesList.filter((_, i) => i !== idx))}
-                          className="text-rose-700 hover:text-rose-950 font-bold ml-1"
-                        >
-                          ×
-                        </button>
+                        {!isDemoMode && (
+                          <button
+                            type="button"
+                            onClick={() => setMistakesList(mistakesList.filter((_, i) => i !== idx))}
+                            className="text-rose-700 hover:text-rose-950 font-bold ml-1"
+                          >
+                            ×
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -820,66 +863,74 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                     <span>Action Improvements</span>
                   </span>
 
-                  <div className="flex space-x-1">
-                    <input
-                      type="text"
-                      value={improvementText}
-                      onChange={(e) => setImprovementText(e.target.value)}
-                      placeholder="Add improvement..."
-                      className="flex-1 px-2.5 py-1 text-xs rounded-lg border border-blue-300 bg-white outline-none"
-                      onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddImprovement())}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddImprovement}
-                      className="px-2 py-1 bg-blue-600 text-white text-xs font-bold rounded-lg cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  {!isDemoMode && (
+                    <>
+                      <div className="flex space-x-1">
+                        <input
+                          type="text"
+                          value={improvementText}
+                          onChange={(e) => setImprovementText(e.target.value)}
+                          placeholder="Add improvement..."
+                          className="flex-1 px-2.5 py-1 text-xs rounded-lg border border-blue-300 bg-white outline-none"
+                          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleAddImprovement())}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddImprovement}
+                          className="px-2 py-1 bg-blue-600 text-white text-xs font-bold rounded-lg cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
 
-                  {/* Quick Chips */}
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {['Max 2 trades/day', 'Wait for 9:30 AM', 'Maintain 1:2 R:R', 'Stop after 2 losses'].map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => {
-                          if (!improvementsList.includes(chip)) setImprovementsList([...improvementsList, chip]);
-                        }}
-                        className="px-2 py-0.5 bg-blue-100 hover:bg-blue-200 text-blue-900 font-medium text-[10px] rounded-md transition cursor-pointer"
-                      >
-                        + {chip}
-                      </button>
-                    ))}
-                  </div>
+                      {/* Quick Chips */}
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {['Max 2 trades/day', 'Wait for 9:30 AM', 'Maintain 1:2 R:R', 'Stop after 2 losses'].map((chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() => {
+                              if (!improvementsList.includes(chip)) setImprovementsList([...improvementsList, chip]);
+                            }}
+                            className="px-2 py-0.5 bg-blue-100 hover:bg-blue-200 text-blue-900 font-medium text-[10px] rounded-md transition cursor-pointer"
+                          >
+                            + {chip}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
 
                   <ul className="space-y-1 text-xs text-blue-950 font-medium">
                     {improvementsList.map((item, idx) => (
                       <li key={idx} className="flex items-center justify-between bg-white px-2 py-1 rounded-md border border-blue-200">
                         <span className="truncate">• {item}</span>
-                        <button
-                          type="button"
-                          onClick={() => setImprovementsList(improvementsList.filter((_, i) => i !== idx))}
-                          className="text-blue-700 hover:text-rose-600 font-bold ml-1"
-                        >
-                          ×
-                        </button>
+                        {!isDemoMode && (
+                          <button
+                            type="button"
+                            onClick={() => setImprovementsList(improvementsList.filter((_, i) => i !== idx))}
+                            className="text-blue-700 hover:text-rose-600 font-bold ml-1"
+                          >
+                            ×
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
                 </div>
               </div>
 
-              <div className="flex justify-end pt-2">
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md shadow-blue-500/20 transition flex items-center space-x-2 cursor-pointer active:scale-95"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>Save Journal Entry ({selectedDate})</span>
-                </button>
-              </div>
+              {!isDemoMode && (
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-md shadow-blue-500/20 transition flex items-center space-x-2 cursor-pointer active:scale-95"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Save Journal Entry ({selectedDate})</span>
+                  </button>
+                </div>
+              )}
             </form>
           </div>
 
@@ -921,18 +972,20 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                               {note.marketCondition}
                             </span>
                           )}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (confirm(`Delete journal note for ${note.date}?`)) {
-                                onDeleteDailyNote(note.id);
-                              }
-                            }}
-                            className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {!isDemoMode && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (confirm(`Delete journal note for ${note.date}?`)) {
+                                  onDeleteDailyNote(note.id);
+                                }
+                              }}
+                              className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -997,35 +1050,37 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
             </div>
 
             {/* Add Custom Rule Form */}
-            <form onSubmit={handleAddRule} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-              <span className="text-xs font-bold text-slate-800 block">Create Custom Trading Rule</span>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                <input
-                  type="text"
-                  value={newRuleText}
-                  onChange={(e) => setNewRuleText(e.target.value)}
-                  placeholder="e.g. Stop trading after 2 consecutive losses"
-                  className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
-                />
-                <select
-                  value={newRuleCategory}
-                  onChange={(e) => setNewRuleCategory(e.target.value as any)}
-                  className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold text-slate-700"
-                >
-                  <option value="Risk Management">Risk Management</option>
-                  <option value="Execution">Execution</option>
-                  <option value="Psychology">Psychology</option>
-                  <option value="Strategy">Strategy</option>
-                </select>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center justify-center space-x-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Rule</span>
-                </button>
-              </div>
-            </form>
+            {!isDemoMode && (
+              <form onSubmit={handleAddRule} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                <span className="text-xs font-bold text-slate-800 block">Create Custom Trading Rule</span>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    value={newRuleText}
+                    onChange={(e) => setNewRuleText(e.target.value)}
+                    placeholder="e.g. Stop trading after 2 consecutive losses"
+                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                  />
+                  <select
+                    value={newRuleCategory}
+                    onChange={(e) => setNewRuleCategory(e.target.value as any)}
+                    className="px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold text-slate-700"
+                  >
+                    <option value="Risk Management">Risk Management</option>
+                    <option value="Execution">Execution</option>
+                    <option value="Psychology">Psychology</option>
+                    <option value="Strategy">Strategy</option>
+                  </select>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center justify-center space-x-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Rule</span>
+                  </button>
+                </div>
+              </form>
+            )}
 
             {/* Rules List */}
             <div className="space-y-2.5 max-h-[500px] overflow-y-auto pr-1">
@@ -1043,12 +1098,16 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                         : 'bg-slate-100 border-slate-200 text-slate-400 line-through opacity-70'
                     }`}
                   >
-                    <div className="flex items-center space-x-3 cursor-pointer flex-1" onClick={() => handleToggleRule(rule.id)}>
+                    <div
+                      className={`flex items-center space-x-3 flex-1 ${isDemoMode ? '' : 'cursor-pointer'}`}
+                      onClick={() => !isDemoMode && handleToggleRule(rule.id)}
+                    >
                       <input
                         type="checkbox"
                         checked={rule.active}
-                        onChange={() => handleToggleRule(rule.id)}
-                        className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                        disabled={isDemoMode}
+                        onChange={() => !isDemoMode && handleToggleRule(rule.id)}
+                        className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer disabled:cursor-not-allowed"
                       />
                       <div className="flex flex-col sm:flex-row sm:items-center gap-1.5">
                         <span className="font-bold text-slate-800">{rule.text}</span>
@@ -1060,13 +1119,15 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                       </div>
                     </div>
 
-                    <button
-                      onClick={() => handleDeleteRule(rule.id)}
-                      className="text-slate-400 hover:text-rose-600 transition p-1.5 cursor-pointer ml-2"
-                      title="Delete Rule"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {!isDemoMode && (
+                      <button
+                        onClick={() => handleDeleteRule(rule.id)}
+                        className="text-slate-400 hover:text-rose-600 transition p-1.5 cursor-pointer ml-2"
+                        title="Delete Rule"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 ))
               )}
@@ -1100,7 +1161,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                           <Check className="w-3 h-3" />
                           <span>Active Rule</span>
                         </span>
-                      ) : (
+                      ) : !isDemoMode ? (
                         <button
                           onClick={() => handleAddPresetRule(preset)}
                           className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] rounded-lg transition cursor-pointer flex items-center space-x-1"
@@ -1108,7 +1169,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                           <Plus className="w-3 h-3" />
                           <span>Add</span>
                         </button>
-                      )}
+                      ) : null}
                     </div>
                     <p className="text-xs font-semibold text-slate-800 leading-snug">{preset.text}</p>
                   </div>
@@ -1136,7 +1197,7 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {trades && trades.length > 0 && (
+                {!isDemoMode && trades && trades.length > 0 && (
                   <button
                     onClick={handleAutoSyncGoalsFromTrades}
                     className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl text-xs transition cursor-pointer flex items-center space-x-1.5 shadow-2xs"
@@ -1154,45 +1215,47 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
             </div>
 
             {/* Create Goal Form */}
-            <form onSubmit={handleAddGoal} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-              <span className="text-xs font-bold text-slate-800 block">Set New Trading Goal</span>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                <input
-                  type="text"
-                  value={newGoalTitle}
-                  onChange={(e) => setNewGoalTitle(e.target.value)}
-                  placeholder="e.g. Monthly Net Profit Target"
-                  className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
-                />
-                <input
-                  type="number"
-                  value={newGoalTarget}
-                  onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                  onChange={(e) => setNewGoalTarget(e.target.value === '' ? '' : Number(e.target.value))}
-                  placeholder="Target Value"
-                  className="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none bg-white font-mono"
-                />
-                <div className="flex space-x-1">
-                  <select
-                    value={newGoalUnit}
-                    onChange={(e) => setNewGoalUnit(e.target.value as any)}
-                    className="px-2 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"
-                  >
-                    <option value="₹">₹</option>
-                    <option value="%">%</option>
-                    <option value="Trades">Trades</option>
-                    <option value="Days">Days</option>
-                  </select>
-                  <button
-                    type="submit"
-                    className="flex-1 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center justify-center space-x-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Goal</span>
-                  </button>
+            {!isDemoMode && (
+              <form onSubmit={handleAddGoal} className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+                <span className="text-xs font-bold text-slate-800 block">Set New Trading Goal</span>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    value={newGoalTitle}
+                    onChange={(e) => setNewGoalTitle(e.target.value)}
+                    placeholder="e.g. Monthly Net Profit Target"
+                    className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:ring-2 focus:ring-emerald-500 bg-white"
+                  />
+                  <input
+                    type="number"
+                    value={newGoalTarget}
+                    onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                    onChange={(e) => setNewGoalTarget(e.target.value === '' ? '' : Number(e.target.value))}
+                    placeholder="Target Value"
+                    className="px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none bg-white font-mono"
+                  />
+                  <div className="flex space-x-1">
+                    <select
+                      value={newGoalUnit}
+                      onChange={(e) => setNewGoalUnit(e.target.value as any)}
+                      className="px-2 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"
+                    >
+                      <option value="₹">₹</option>
+                      <option value="%">%</option>
+                      <option value="Trades">Trades</option>
+                      <option value="Days">Days</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="flex-1 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center justify-center space-x-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Goal</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </form>
+              </form>
+            )}
 
             {/* Goals Cards List */}
             <div className="space-y-4 max-h-[520px] overflow-y-auto pr-1">
@@ -1238,12 +1301,14 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                               {g.unit === '₹' ? `₹${target.toLocaleString('en-IN')}` : `${target} ${g.unit}`}
                             </span>
                           </span>
-                          <button
-                            onClick={() => handleDeleteGoal(g.id)}
-                            className="text-slate-400 hover:text-rose-600 transition p-1 cursor-pointer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {!isDemoMode && (
+                            <button
+                              onClick={() => handleDeleteGoal(g.id)}
+                              className="text-slate-400 hover:text-rose-600 transition p-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -1268,64 +1333,66 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                       </div>
 
                       {/* Controls to update progress */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
-                        <div className="flex items-center space-x-2">
-                          <span className="text-[11px] text-slate-500 font-bold shrink-0">Current Progress:</span>
-                          <div className="flex items-center space-x-1">
-                            <input
-                              type="number"
-                              value={curr}
-                              onChange={(e) => handleSetGoalValue(g.id, Number(e.target.value))}
-                              className="w-24 px-2 py-1 rounded-lg border border-slate-300 font-mono font-bold text-xs bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
-                            />
-                            <span className="text-xs font-bold text-slate-600">{g.unit}</span>
+                      {!isDemoMode && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+                          <div className="flex items-center space-x-2">
+                            <span className="text-[11px] text-slate-500 font-bold shrink-0">Current Progress:</span>
+                            <div className="flex items-center space-x-1">
+                              <input
+                                type="number"
+                                value={curr}
+                                onChange={(e) => handleSetGoalValue(g.id, Number(e.target.value))}
+                                className="w-24 px-2 py-1 rounded-lg border border-slate-300 font-mono font-bold text-xs bg-slate-50 focus:bg-white focus:ring-2 focus:ring-emerald-500 outline-none"
+                              />
+                              <span className="text-xs font-bold text-slate-600">{g.unit}</span>
+                            </div>
                           </div>
-                        </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateGoalProgress(g.id, g.unit === '₹' ? -1000 : -1)}
-                            className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-md border border-slate-200 cursor-pointer text-[10px]"
-                          >
-                            -{g.unit === '₹' ? '1k' : '1'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateGoalProgress(g.id, g.unit === '₹' ? 1000 : 1)}
-                            className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold rounded-md border border-emerald-300 cursor-pointer text-[10px]"
-                          >
-                            +{g.unit === '₹' ? '1k' : '1'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateGoalProgress(g.id, g.unit === '₹' ? 5000 : 5)}
-                            className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold rounded-md border border-emerald-300 cursor-pointer text-[10px]"
-                          >
-                            +{g.unit === '₹' ? '5k' : '5'}
-                          </button>
-                          {g.unit === '₹' && (
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => handleUpdateGoalProgress(g.id, 10000)}
+                              onClick={() => handleUpdateGoalProgress(g.id, g.unit === '₹' ? -1000 : -1)}
+                              className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-md border border-slate-200 cursor-pointer text-[10px]"
+                            >
+                              -{g.unit === '₹' ? '1k' : '1'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateGoalProgress(g.id, g.unit === '₹' ? 1000 : 1)}
                               className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold rounded-md border border-emerald-300 cursor-pointer text-[10px]"
                             >
-                              +10k
+                              +{g.unit === '₹' ? '1k' : '1'}
                             </button>
-                          )}
-                          {g.achieved && onTriggerToast && (
                             <button
                               type="button"
-                              onClick={() => onTriggerToast(g)}
-                              className="px-2.5 py-0.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-950 font-black rounded-md cursor-pointer text-[10px] flex items-center space-x-1 shadow-2xs ml-auto"
-                              title="Replay Goal Achievement Notification"
+                              onClick={() => handleUpdateGoalProgress(g.id, g.unit === '₹' ? 5000 : 5)}
+                              className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold rounded-md border border-emerald-300 cursor-pointer text-[10px]"
                             >
-                              <Trophy className="w-3 h-3 stroke-[2.5]" />
-                              <span>Celebrate!</span>
+                              +{g.unit === '₹' ? '5k' : '5'}
                             </button>
-                          )}
+                            {g.unit === '₹' && (
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateGoalProgress(g.id, 10000)}
+                                className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold rounded-md border border-emerald-300 cursor-pointer text-[10px]"
+                              >
+                                +10k
+                              </button>
+                            )}
+                            {g.achieved && onTriggerToast && (
+                              <button
+                                type="button"
+                                onClick={() => onTriggerToast(g)}
+                                className="px-2.5 py-0.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-950 font-black rounded-md cursor-pointer text-[10px] flex items-center space-x-1 shadow-2xs ml-auto"
+                                title="Replay Goal Achievement Notification"
+                              >
+                                <Trophy className="w-3 h-3 stroke-[2.5]" />
+                                <span>Celebrate!</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   );
                 })
@@ -1350,13 +1417,15 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                     <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-100 text-emerald-900">
                       {preset.category}
                     </span>
-                    <button
-                      onClick={() => handleAddPresetGoal(preset)}
-                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg transition cursor-pointer flex items-center space-x-1"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Set Target</span>
-                    </button>
+                    {!isDemoMode && (
+                      <button
+                        onClick={() => handleAddPresetGoal(preset)}
+                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg transition cursor-pointer flex items-center space-x-1"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Set Target</span>
+                      </button>
+                    )}
                   </div>
                   <p className="text-xs font-bold text-slate-900">{preset.title}</p>
                   <p className="text-[11px] font-mono text-slate-600">
@@ -1444,13 +1513,15 @@ export const JournalNotesView: React.FC<JournalNotesViewProps> = ({
                 </div>
               </div>
 
-              <button
-                onClick={handleApplySuggestedQuotas}
-                className="px-5 py-3 bg-white hover:bg-amber-50 text-amber-950 font-black text-xs rounded-2xl shadow-lg transition cursor-pointer flex items-center justify-center space-x-2 shrink-0 active:scale-95"
-              >
-                <Check className="w-4 h-4 text-amber-700" />
-                <span>1-Click Apply Quotas to Active Goals</span>
-              </button>
+              {!isDemoMode && (
+                <button
+                  onClick={handleApplySuggestedQuotas}
+                  className="px-5 py-3 bg-white hover:bg-amber-50 text-amber-950 font-black text-xs rounded-2xl shadow-lg transition cursor-pointer flex items-center justify-center space-x-2 shrink-0 active:scale-95"
+                >
+                  <Check className="w-4 h-4 text-amber-700" />
+                  <span>1-Click Apply Quotas to Active Goals</span>
+                </button>
+              )}
             </div>
 
             {/* Quota Suggestions Cards Grid */}

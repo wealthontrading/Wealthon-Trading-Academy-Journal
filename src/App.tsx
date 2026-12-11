@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   addTrade,
@@ -37,7 +37,24 @@ import {
   subscribeStrategiesFromFirestore,
   subscribeRulesFromFirestore,
   subscribeGoalsFromFirestore,
+  claimDemoSession,
+  heartbeatDemoSession,
+  releaseDemoSession,
+  subscribeDemoSessionFromFirestore,
+  ensureDemoAccountSeededInFirestore,
 } from './utils/firebaseSync';
+import {
+  DEMO_PROFILE,
+  DEMO_WHATSAPP_BUY_URL,
+  formatDemoCountdown,
+  getDemoDailyNotes,
+  getDemoGoals,
+  getDemoRules,
+  getDemoStrategies,
+  getDemoTrades,
+  getOrInitDemoDeviceWindow,
+  isDemoAccount,
+} from './utils/demoData';
 import { MaintenanceOverlay } from './components/MaintenanceOverlay';
 import { BrokerConnectionPage } from './components/BrokerConnectionPage';
 import { AITradingAssistantView } from './components/AITradingAssistantView';
@@ -67,13 +84,15 @@ import { ExpiryReminderModal } from './components/ExpiryReminderModal';
 import { GoalToastNotification, ToastMessage, getRandomReinforcementQuote } from './components/GoalToastNotification';
 import { ExecutionModePerformanceTable } from './components/ExecutionModePerformanceTable';
 import { MonthlyPerformance } from './components/MonthlyPerformance';
-import { Eye, ShieldCheck, ArrowLeft, Bot, Sparkles, ArrowRight, Clock , MessageSquare } from 'lucide-react';
+import { Eye, ShieldCheck, ArrowLeft, Bot, Sparkles, ArrowRight, Clock, MessageSquare, Lock } from 'lucide-react';
 
 import { RenewalPage } from './components/RenewalPage';
 
 export default function App() {
   const [session, setSession] = useState<UserSession | null>(() => getStoredSession());
   const [viewMode, setViewMode] = useState<'student' | 'admin'>('student');
+  const [logoutNotice, setLogoutNotice] = useState('');
+  const isLoggingOutRef = useRef(false);
 
   // Maintenance State (Synced across Firestore + Local Storage)
   const [maintenanceState, setMaintenanceState] = useState<SystemMaintenanceState>(() =>
@@ -112,6 +131,8 @@ export default function App() {
 
   // Active email address to scope all data reads and writes
   const activeUserEmail = inspectedStudent ? inspectedStudent.email : session?.email;
+  const isDemoSession = isDemoAccount(session?.email);
+  const isDemoMode = isDemoAccount(activeUserEmail) || isDemoSession;
 
   const [isProfileLoaded, setIsProfileLoaded] = useState(false);
   const [profile, setProfile] = useState<TraderProfile>(() => getStoredProfile(activeUserEmail));
@@ -124,6 +145,18 @@ export default function App() {
   // Reload user-scoped data whenever active user email changes and attach Firestore listeners
   useEffect(() => {
     if (activeUserEmail) {
+      if (isDemoAccount(activeUserEmail)) {
+        setProfile(DEMO_PROFILE);
+        setTrades(getDemoTrades());
+        setDailyNotes(getDemoDailyNotes());
+        setRules(getDemoRules());
+        setGoals(getDemoGoals());
+        setStrategies(getDemoStrategies());
+        setIsProfileLoaded(true);
+        ensureDemoAccountSeededInFirestore().catch(() => {});
+        return;
+      }
+
       setProfile(getStoredProfile(activeUserEmail));
       setTrades(getStoredTrades(activeUserEmail));
       setDailyNotes(getStoredDailyNotes(activeUserEmail));
@@ -179,17 +212,123 @@ export default function App() {
     }
   }, [activeUserEmail]);
 
+  // Single-device Demo Account session enforcement (heartbeat + live listener + unload release)
+  useEffect(() => {
+    if (!session || !isDemoAccount(session.email)) return;
+
+    let isCancelled = false;
+    let unsubDemoSession: (() => void) | null = null;
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+
+    const currentSessionId =
+      session.sessionId || `demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    if (!session.sessionId || !session.expiryDate) {
+      const demoWin = getOrInitDemoDeviceWindow();
+      const patched: UserSession = {
+        ...session,
+        isDemo: true,
+        sessionId: currentSessionId,
+        expiryDate: session.expiryDate || demoWin.expiresAt,
+        plan: 'Demo Account (View Only • 12 Hrs)',
+      };
+      setSession(patched);
+      saveStoredSession(patched);
+      return;
+    }
+
+    const deviceInfo =
+      typeof navigator !== 'undefined'
+        ? `${navigator.platform || 'Web'} • ${navigator.userAgent.split(' ').pop() || 'Browser'}`
+        : 'Web Browser';
+
+    const startDemoSessionLock = async () => {
+      const res = await claimDemoSession(currentSessionId, deviceInfo);
+      if (isCancelled) return;
+      if (!res.success) {
+        handleLogout(res.message);
+        return;
+      }
+
+      unsubDemoSession = subscribeDemoSessionFromFirestore((fsDoc) => {
+        if (isCancelled || isLoggingOutRef.current) return;
+        if (fsDoc && fsDoc.activeSessionId !== currentSessionId) {
+          handleLogout(
+            'Demo session ended because this account was opened on another device or reset by Admin. Only 1 device can log in at a time.'
+          );
+        }
+      });
+
+      heartbeatTimer = setInterval(() => {
+        if (!isCancelled) {
+          heartbeatDemoSession(currentSessionId);
+        }
+      }, 20_000);
+    };
+
+    startDemoSessionLock();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        heartbeatDemoSession(currentSessionId);
+      }
+    };
+
+    const handlePageExit = () => {
+      if (!isLoggingOutRef.current) {
+        releaseDemoSession(currentSessionId);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageExit);
+    window.addEventListener('beforeunload', handlePageExit);
+
+    return () => {
+      isCancelled = true;
+      if (unsubDemoSession) unsubDemoSession();
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageExit);
+      window.removeEventListener('beforeunload', handlePageExit);
+    };
+  }, [session?.email, session?.sessionId]);
+
+  // Live 1-second countdown ticker for 12-hour Demo Device limit
+  const [demoNow, setDemoNow] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (!session || !isDemoAccount(session.email)) return;
+    setDemoNow(Date.now());
+    const timer = setInterval(() => {
+      setDemoNow(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [session?.email, session?.expiryDate]);
+
+  const demoRemainingMs = useMemo(() => {
+    if (!isDemoSession) return 0;
+    const expiry = session?.expiryDate || getOrInitDemoDeviceWindow().expiresAt;
+    return Math.max(0, expiry - demoNow);
+  }, [isDemoSession, session?.expiryDate, demoNow]);
+
+  const demoCountdown = useMemo(() => formatDemoCountdown(demoRemainingMs), [demoRemainingMs]);
+
+  useEffect(() => {
+    if (isDemoSession && session?.sessionId && session?.expiryDate && demoNow >= session.expiryDate) {
+      releaseDemoSession(session.sessionId);
+    }
+  }, [isDemoSession, session?.sessionId, session?.expiryDate, demoNow]);
+
   // Global real-time student account listener (keeps student list synced for login & checks access)
   useEffect(() => {
     const unsubscribeStudents = subscribeStudentsFromFirestore((studentsList) => {
-      if (Array.isArray(studentsList) && session && session.role === 'student') {
+      if (Array.isArray(studentsList) && session && session.role === 'student' && !isDemoAccount(session.email)) {
         const currentEmail = session.email.trim().toLowerCase();
         const match = studentsList.find((s) => s.email.trim().toLowerCase() === currentEmail);
         
         if (match) {
           if (match.status === 'rejected' || match.status === 'disabled') {
-            alert(`Your account access (${session.email}) has been modified or removed by the administrator.`);
-            handleLogout();
+            handleLogout(`Your account access (${session.email}) has been modified or removed by the administrator.`);
           } else if (match.expiryDate && match.expiryDate !== session.expiryDate) {
             // Live update the session's expiry date if admin changed it
             const updatedSession = { ...session, expiryDate: match.expiryDate };
@@ -231,11 +370,13 @@ export default function App() {
   const [initialStrategyForAddTrade, setInitialStrategyForAddTrade] = useState<string>('');
 
   const handleAddStrategy = (strat: Omit<StrategyItem, 'id' | 'createdAt'>) => {
+    if (isDemoMode) return;
     const newStrat = addCustomStrategy(strat, activeUserEmail);
     setStrategies((prev) => [newStrat, ...prev.filter((s) => s.id !== newStrat.id)]);
   };
 
   const handleEditStrategy = (id: string, updatedFields: Partial<Omit<StrategyItem, 'id' | 'createdAt'>>) => {
+    if (isDemoMode) return;
     const updated = editCustomStrategy(id, updatedFields, activeUserEmail);
     if (updated) {
       setStrategies((prev) => prev.map((s) => (s.id === id ? updated : s)));
@@ -243,17 +384,20 @@ export default function App() {
   };
 
   const handleDeleteStrategy = (id: string) => {
+    if (isDemoMode) return;
     deleteCustomStrategy(id, activeUserEmail);
     setStrategies((prev) => prev.filter((s) => s.id !== id));
   };
 
   const handleOpenAddTradeWithStrategy = (strategyName: string) => {
+    if (isDemoMode) return;
     setInitialStrategyForAddTrade(strategyName);
     setTradeToEdit(null);
     setIsAddTradeOpen(true);
   };
 
   const handleQuickSaveAllData = () => {
+    if (isDemoMode) return;
     saveStoredDailyNotes(dailyNotes, activeUserEmail);
     saveStoredRules(rules, activeUserEmail);
     saveStoredGoals(goals, activeUserEmail);
@@ -304,6 +448,7 @@ export default function App() {
   };
 
   const handleOpenAddTrade = (t?: Trade | null) => {
+    if (isDemoMode) return;
     if (t) setTradeToEdit(t);
     else setTradeToEdit(null);
     setIsAddTradeOpen(true);
@@ -366,9 +511,10 @@ export default function App() {
   // Metrics
   const metrics = useMemo(() => calculateMetrics(trades), [trades]);
 
-  const isFirstLaunchNeeded = isProfileLoaded && !profile.isFirstLaunchCompleted && session?.role !== 'admin' && viewMode === 'student';
+  const isFirstLaunchNeeded = !isDemoMode && isProfileLoaded && !profile.isFirstLaunchCompleted && session?.role !== 'admin' && viewMode === 'student';
 
   const handleFirstLaunchSave = (name: string, platform: string) => {
+    if (isDemoMode) return;
     const updated: TraderProfile = {
       ...profile,
       name,
@@ -380,6 +526,7 @@ export default function App() {
   };
 
   const handleSaveProfile = (newProfile: TraderProfile) => {
+    if (isDemoMode) return;
     setProfile(newProfile);
     saveStoredProfile(newProfile, activeUserEmail);
   };
@@ -410,6 +557,7 @@ export default function App() {
   };
 
   const handleSaveTrade = (tradeData: Omit<Trade, 'id' | 'createdAt'>, existingId?: string) => {
+    if (isDemoMode) return;
     let updatedList: Trade[];
     if (existingId) {
       updatedList = updateTrade(existingId, tradeData, activeUserEmail);
@@ -425,6 +573,7 @@ export default function App() {
   };
 
   const handleAddMultipleTrades = (tradesData: Omit<Trade, 'id' | 'createdAt'>[]) => {
+    if (isDemoMode) return;
     addMultipleTrades(tradesData, activeUserEmail);
     setTrades(getStoredTrades(activeUserEmail));
     syncStrategiesFromTrades(tradesData);
@@ -432,12 +581,14 @@ export default function App() {
   };
 
   const handleDeleteTrade = (id: string) => {
+    if (isDemoMode) return;
     const updatedList = deleteTrade(id, activeUserEmail);
     setTrades(updatedList);
   };
 
   // Journal Handlers
   const handleSaveDailyNote = (note: DailyNote) => {
+    if (isDemoMode) return;
     const existingIndex = dailyNotes.findIndex((n) => n.date === note.date);
     let updated: DailyNote[];
     if (existingIndex >= 0) {
@@ -465,11 +616,13 @@ export default function App() {
   };
 
   const handleSaveRules = (newRules: TradingRule[]) => {
+    if (isDemoMode) return;
     setRules(newRules);
     saveStoredRules(newRules, activeUserEmail);
   };
 
   const handleSaveGoals = (newGoals: TradingGoal[]) => {
+    if (isDemoMode) return;
     newGoals.forEach((ng) => {
       const prevG = goals.find((g) => g.id === ng.id);
       const isNowAchieved = ng.achieved || (ng.targetValue > 0 && ng.currentValue >= ng.targetValue);
@@ -497,6 +650,7 @@ export default function App() {
   };
 
   const handleImportBackup = (jsonStr: string): boolean => {
+    if (isDemoMode) return false;
     const success = importBackupJSON(jsonStr, activeUserEmail);
     if (success && activeUserEmail) {
       setProfile(getStoredProfile(activeUserEmail));
@@ -509,6 +663,7 @@ export default function App() {
   };
 
   const handleResetJournal = () => {
+    if (isDemoMode) return;
     resetAllData(activeUserEmail);
     const freshProfile: TraderProfile = {
       name: session?.email ? session.email.split('@')[0] : 'Trader',
@@ -532,14 +687,24 @@ export default function App() {
   };
 
   const handleSeedSampleTrades = () => {
+    if (isDemoMode) return;
     const sampleList = seedSampleTrades(activeUserEmail);
     setTrades(sampleList);
   };
 
-  const handleLogout = () => {
+  const handleLogout = (notice?: string) => {
+    if (isLoggingOutRef.current) return;
+    isLoggingOutRef.current = true;
+    if (session?.isDemo && session?.sessionId) {
+      releaseDemoSession(session.sessionId);
+    }
+    setLogoutNotice(typeof notice === 'string' ? notice : '');
     setSession(null);
     setInspectedStudent(null);
     saveStoredSession(null);
+    setTimeout(() => {
+      isLoggingOutRef.current = false;
+    }, 300);
   };
 
   // 0. If Maintenance Mode is active AND user is not in Admin Mode, show Maintenance Overlay directly
@@ -612,7 +777,10 @@ export default function App() {
   if (!session) {
     return (
       <LoginModal
+        logoutNotice={logoutNotice}
         onLoginSuccess={(s) => {
+          isLoggingOutRef.current = false;
+          setLogoutNotice('');
           setSession(s);
           saveStoredSession(s);
           setActiveTab('dashboard');
@@ -652,15 +820,57 @@ export default function App() {
     );
   }
 
-  // 3. If student and expired, render RenewalPage
-  if (session.role === 'student' && session.expiryDate && Date.now() > session.expiryDate) {
-    return <RenewalPage session={session} onLogout={handleLogout} />;
+  // 3. If demo account 12-hour device timer expired, render Demo RenewalPage
+  if (session.role === 'student' && isDemoSession && session.expiryDate && demoNow >= session.expiryDate) {
+    return <RenewalPage session={session} isDemo onLogout={() => handleLogout()} />;
+  }
+
+  // 4. If regular student and expired, render RenewalPage
+  if (session.role === 'student' && !isDemoSession && session.expiryDate && Date.now() > session.expiryDate) {
+    return <RenewalPage session={session} onLogout={() => handleLogout()} />;
   }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
+      {/* Top Demo Account Notice Banner */}
+      {isDemoMode && (
+        <div className="bg-amber-500 text-slate-950 px-4 py-2.5 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2 shadow-md border-b border-amber-600/30">
+          <div className="flex items-center space-x-2">
+            <Lock className="w-4 h-4 text-slate-900 shrink-0" />
+            <span>
+              DEMO ACCOUNT (VIEW-ONLY): This demo account data is demo data for setup preview. Login, password, trades, notes, and settings cannot be edited. Only 1 device login allowed at a time (12 Hrs limit).
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 flex-wrap">
+            {isDemoSession && (
+              <>
+                <span className="px-2.5 py-1 bg-slate-900/10 border border-slate-900/20 rounded-lg font-mono text-[11px] font-black text-slate-950 flex items-center space-x-1">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Time Left: {demoCountdown.formatted}</span>
+                </span>
+                <a
+                  href={DEMO_WHATSAPP_BUY_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-lg transition flex items-center space-x-1 shadow-xs"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Buy on WhatsApp</span>
+                </a>
+                <button
+                  onClick={() => handleLogout()}
+                  className="px-3 py-1 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold rounded-lg transition cursor-pointer"
+                >
+                  Exit Demo
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Expiry Notification Banner */}
-      {session.role === 'student' && session.expiryDate && (
+      {session.role === 'student' && !isDemoSession && session.expiryDate && (
         (() => {
           const daysLeft = Math.ceil((session.expiryDate - Date.now()) / (1000 * 60 * 60 * 24));
           if (daysLeft <= 30 && daysLeft > 0) {
@@ -730,10 +940,11 @@ export default function App() {
           ...session,
           email: activeUserEmail || session.email,
         }}
-        onLogout={handleLogout}
+        onLogout={() => handleLogout()}
         onOpenAdminPortal={session.role === 'admin' ? () => setViewMode('admin') : undefined}
-        isExpiringSoon={isExpiringSoon}
+        isExpiringSoon={!isDemoSession && isExpiringSoon}
         sessionExpiryDate={session.expiryDate}
+        isDemoMode={isDemoMode}
       />
 
       {/* Main Container */}
@@ -749,6 +960,37 @@ export default function App() {
           >
             {activeTab === 'dashboard' && (
               <div className="space-y-6">
+                {/* Demo Account 12-Hour Device Timer + Buy on WhatsApp Card */}
+                {isDemoMode && (
+                  <div className="bg-gradient-to-r from-amber-50 via-white to-emerald-50 border-2 border-amber-300 rounded-3xl p-5 sm:p-6 shadow-md flex flex-col items-center text-center space-y-3">
+                    <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-extrabold uppercase tracking-wider">
+                      <Clock className="w-3.5 h-3.5 text-amber-700" />
+                      <span>Demo Device Access • 12 Hours Only</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">
+                        Remaining Demo Time on This Device
+                      </p>
+                      <div className="text-3xl sm:text-4xl font-black font-mono tracking-wider text-slate-900 bg-slate-100 border border-slate-200 px-5 py-2 rounded-2xl inline-block shadow-2xs">
+                        {isDemoSession ? demoCountdown.formatted : '12:00:00'}
+                      </div>
+                    </div>
+
+                    {/* Buy Button directly underneath the displayed time -> goes to WhatsApp */}
+                    <a
+                      href={DEMO_WHATSAPP_BUY_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center space-x-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-extrabold text-sm rounded-xl shadow-md shadow-emerald-500/20 transition cursor-pointer"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                      <span>Buy Full Access on WhatsApp</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </a>
+                  </div>
+                )}
+
                 <DailyQuoteCard />
                 <DashboardStats metrics={metrics} goals={goals} trades={trades} />
 
@@ -799,6 +1041,7 @@ export default function App() {
                 onOpenSendToMentor={handleOpenSendToMentor}
                 onOpenAddTrade={() => handleOpenAddTrade(null)}
                 onAddMultipleTrades={handleAddMultipleTrades}
+                isDemoMode={isDemoMode}
               />
             )}
 
@@ -810,6 +1053,7 @@ export default function App() {
                 onEditStrategy={handleEditStrategy}
                 onDeleteStrategy={handleDeleteStrategy}
                 onOpenAddTradeWithStrategy={handleOpenAddTradeWithStrategy}
+                isDemoMode={isDemoMode}
               />
             )}
 
@@ -819,8 +1063,9 @@ export default function App() {
                 metrics={metrics}
                 strategies={strategies}
                 onViewTrade={handleOpenViewTrade}
-                onEditTrade={(t) => handleOpenAddTrade(t)}
-                onDeleteTrade={handleDeleteTrade}
+                onEditTrade={isDemoMode ? undefined : (t) => handleOpenAddTrade(t)}
+                onDeleteTrade={isDemoMode ? undefined : handleDeleteTrade}
+                isDemoMode={isDemoMode}
               />
             )}
 
@@ -831,10 +1076,12 @@ export default function App() {
                 goals={goals}
                 trades={trades}
                 onSaveDailyNote={(note) => {
+                  if (isDemoMode) return;
                   handleSaveDailyNote(note);
                   setIsSavedModalOpen(true);
                 }}
                 onDeleteDailyNote={(id) => {
+                  if (isDemoMode) return;
                   const updated = dailyNotes.filter((n) => n.id !== id);
                   setDailyNotes(updated);
                   saveStoredDailyNotes(updated, activeUserEmail);
@@ -847,6 +1094,7 @@ export default function App() {
                 }}
                 onTriggerToast={triggerGoalToast}
                 onShowSavedModal={handleQuickSaveAllData}
+                isDemoMode={isDemoMode}
               />
             )}
 
@@ -860,10 +1108,11 @@ export default function App() {
                       }
                     : null
                 }
+                isDemoMode={isDemoMode}
               />
             )}
             {activeTab === 'feedback' && (
-              <FeedbackView profile={profile} userSession={session} />
+              <FeedbackView profile={profile} userSession={session} isDemoMode={isDemoMode} />
             )}
 
             {activeTab === 'aiAssistant' && (
@@ -872,11 +1121,13 @@ export default function App() {
                 rules={rules}
                 dailyNotes={dailyNotes}
                 onSaveDailyNote={(note) => {
+                  if (isDemoMode) return;
                   handleSaveDailyNote(note);
                   setIsSavedModalOpen(true);
                 }}
                 profile={profile}
                 onNavigateTab={handleTabChange}
+                isDemoMode={isDemoMode}
               />
             )}
           </motion.div>
@@ -885,14 +1136,14 @@ export default function App() {
 
       {/* Modals */}
       <ExpiryReminderModal
-        isOpen={isExpiringSoon && !dismissExpiryPopup}
+        isOpen={!isDemoSession && isExpiringSoon && !dismissExpiryPopup}
         onClose={() => setDismissExpiryPopup(true)}
         session={session}
         daysLeft={sessionDaysLeft || 0}
       />
 
       <TradeFormModal
-        isOpen={isAddTradeOpen}
+        isOpen={!isDemoMode && isAddTradeOpen}
         onClose={() => {
           handleCloseAddTrade();
           setInitialStrategyForAddTrade('');
@@ -916,6 +1167,7 @@ export default function App() {
           handleOpenAddTrade(t);
         }}
         onDelete={handleDeleteTrade}
+        isDemoMode={isDemoMode}
       />
 
       <SettingsModal
@@ -935,6 +1187,7 @@ export default function App() {
             handleLogout();
           }
         }}
+        isDemoMode={isDemoMode}
       />
 
       <PrivacyModal isOpen={isPrivacyOpen} onClose={handleClosePrivacy} />
@@ -947,6 +1200,7 @@ export default function App() {
         onClose={handleCloseCustomerSupport}
         profile={profile}
         userSession={session}
+        isDemoMode={isDemoMode}
       />
 
       <SendToMentorModal
