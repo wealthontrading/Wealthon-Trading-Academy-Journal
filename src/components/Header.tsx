@@ -102,7 +102,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Main Title & Branding */}
           <div>
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-3.5">
-              <Logo size="lg" />
+              <Logo size="lg" variant="seamless" />
               <div>
                 <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                   {/* Plan / Demo Mode Badge */}
